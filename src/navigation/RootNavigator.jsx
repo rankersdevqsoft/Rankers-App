@@ -1,0 +1,252 @@
+import React, {
+  useEffect,
+  useState,
+} from 'react';
+
+import {
+  ActivityIndicator,
+  StyleSheet,
+  View,
+} from 'react-native';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import {
+  createNativeStackNavigator,
+} from '@react-navigation/native-stack';
+
+import LoginScreen from '../screens/Auth/LoginScreen';
+import VerifyOtpScreen from '../screens/Auth/VerifyOtpScreen';
+import BottomTabNavigator from './BottomTabNavigator';
+import PYQTestScreen from '../screens/PYQTestScreen';
+import ViewScoreScreen from '../screens/ViewScoreScreen';
+import ProfileScreen from '../screens/ProfileScreen';
+
+import {
+  useTheme,
+} from '../context/ThemeContext';
+
+
+const Stack =
+  createNativeStackNavigator();
+
+
+const RootNavigator = () => {
+
+  // ===================================================
+  // THEME
+  // ===================================================
+
+  const {
+    theme,
+  } = useTheme();
+
+
+  // ===================================================
+  // AUTH
+  // ===================================================
+
+  const [
+    checkingAuth,
+    setCheckingAuth,
+  ] = useState(true);
+
+
+  const [
+    isLoggedIn,
+    setIsLoggedIn,
+  ] = useState(false);
+
+
+  // ===================================================
+  // CHECK AUTH
+  // ===================================================
+
+  useEffect(() => {
+
+    checkAuth();
+
+  }, []);
+
+
+  const checkAuth = async () => {
+
+    try {
+
+      const accessToken =
+        await AsyncStorage.getItem(
+          'accessToken',
+        );
+
+      console.log(
+        'CHECKING STORED TOKEN:',
+        accessToken
+          ? 'TOKEN FOUND'
+          : 'NO TOKEN',
+      );
+
+      setIsLoggedIn(
+        !!accessToken,
+      );
+
+    } catch (error) {
+
+      console.log(
+        'Auth check error:',
+        error,
+      );
+
+      setIsLoggedIn(false);
+
+    } finally {
+      setCheckingAuth(false);
+
+    }
+
+  };
+
+
+  if (checkingAuth) {
+
+    return (
+
+      <View
+        style={[
+          styles.loaderContainer,
+          {
+            backgroundColor:
+              theme.background,
+          },
+        ]}>
+
+        <ActivityIndicator
+          size="large"
+          color={
+            theme.primary
+          }
+        />
+
+      </View>
+
+    );
+
+  }
+
+
+  // ===================================================
+  // NAVIGATION
+  // ===================================================
+
+  return (
+
+    <Stack.Navigator
+      initialRouteName={
+        isLoggedIn
+          ? 'UserDashboard'
+          : 'Login'
+      }
+      screenOptions={{
+        headerShown: false,
+
+        // ---------------------------------------------
+        // THEME
+        // ---------------------------------------------
+
+        contentStyle: {
+          backgroundColor:
+            theme.background,
+        },
+      }}>
+
+      {/* =============================================
+          LOGIN
+      ============================================= */}
+
+      <Stack.Screen
+        name="Login"
+        component={LoginScreen}
+      />
+
+
+      {/* =============================================
+          VERIFY OTP
+      ============================================= */}
+
+      <Stack.Screen
+        name="VerifyOTP"
+        component={VerifyOtpScreen}
+      />
+
+
+      {/* =============================================
+          USER DASHBOARD
+      ============================================= */}
+
+      <Stack.Screen
+        name="UserDashboard"
+        component={
+          BottomTabNavigator
+        }
+      />
+
+
+      {/* =============================================
+          PYQ TEST
+      ============================================= */}
+
+      <Stack.Screen
+        name="PYQTestScreen"
+        component={
+          PYQTestScreen
+        }
+      />
+
+
+      {/* =============================================
+          VIEW SCORE
+      ============================================= */}
+
+      <Stack.Screen
+        name="ViewScoreScreen"
+        component={
+          ViewScoreScreen
+        }
+      />
+
+
+      {/* =============================================
+          PROFILE
+      ============================================= */}
+
+      <Stack.Screen
+        name="ProfileScreen"
+        component={
+          ProfileScreen
+        }
+      />
+
+    </Stack.Navigator>
+
+  );
+
+};
+
+
+// =====================================================
+// STYLES
+// =====================================================
+
+const styles = StyleSheet.create({
+
+  loaderContainer: {
+    flex: 1,
+
+    justifyContent: 'center',
+
+    alignItems: 'center',
+  },
+
+});
+
+
+export default RootNavigator;
