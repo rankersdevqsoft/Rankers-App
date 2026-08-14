@@ -78,7 +78,9 @@ const DashboardScreen = ({ navigation }) => {
             </Text>
           </View>
 
-          <View
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('Account')}
             style={[
               styles.profileCircle,
               {
@@ -87,7 +89,7 @@ const DashboardScreen = ({ navigation }) => {
             ]}
           >
             <Text style={styles.profileText}>A</Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* Welcome Card */}
@@ -101,31 +103,31 @@ const DashboardScreen = ({ navigation }) => {
           ]}
         >
           <View
-  style={{
-    flexDirection: 'row',
-    alignItems: 'center',
-  }}>
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+            }}
+          >
+            <Text
+              style={[
+                styles.welcomeTitle,
+                {
+                  marginBottom: 0,
+                },
+              ]}
+            >
+              Prepare. Practice. Rank.
+            </Text>
 
-  <Text
-    style={[
-      styles.welcomeTitle,
-      {
-        marginBottom: 0,
-      },
-    ]}>
-    Prepare. Practice. Rank.
-  </Text>
-
-  <MaterialIcons
-    name="rocket-launch"
-    size={20}
-    color="#ffffff"
-    style={{
-      marginLeft: 8,
-    }}
-  />
-
-</View>
+            <MaterialIcons
+              name="rocket-launch"
+              size={20}
+              color="#ffffff"
+              style={{
+                marginLeft: 8,
+              }}
+            />
+          </View>
 
           <Text style={styles.welcomeSubtitle}>
             Continue your preparation and improve your performance every day.
@@ -346,6 +348,7 @@ const DashboardScreen = ({ navigation }) => {
             },
           ]}
           activeOpacity={0.8}
+          onPress={() => navigation.navigate('ComingSoonScreen')}
         >
           <View
             style={[

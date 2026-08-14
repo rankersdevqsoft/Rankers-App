@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
+  Animated,
+  BackHandler,
+  Easing,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,26 +15,44 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import DateTimePicker from '@react-native-community/datetimepicker';
+
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { useTheme } from '../context/ThemeContext';
 
 import { useToast } from '../components/GlobalToast';
 
-const ProfileScreen = () => {
+// =====================================================
+// PROFILE SCREEN
+// =====================================================
+
+const ProfileScreen = ({ navigation }) => {
   const { theme, isDark } = useTheme();
+
   const toast = useToast();
 
+  // ===================================================
+  // PROFILE
+  // ===================================================
+
   const [profile, setProfile] = useState({
-    name: 'vivek kumar',
+    name: 'Aaditya',
     dob: '15/08/2002',
     stream: 'MBBS',
     image: 'https://i.pravatar.cc/300?img=12',
   });
 
   const [isEditing, setIsEditing] = useState(false);
-
   const [formData, setFormData] = useState(profile);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const modalAnim = React.useRef(new Animated.Value(0)).current;
+
+  // ===================================================
+  // CHANGE FIELD
+  // ===================================================
 
   const handleChange = (field, value) => {
     setFormData(prev => ({
@@ -39,11 +61,19 @@ const ProfileScreen = () => {
     }));
   };
 
+  // ===================================================
+  // EDIT
+  // ===================================================
+
   const handleEdit = () => {
     setFormData(profile);
 
     setIsEditing(true);
   };
+
+  // ===================================================
+  // SAVE
+  // ===================================================
 
   const handleSave = () => {
     if (!formData.name.trim()) {
@@ -71,19 +101,185 @@ const ProfileScreen = () => {
 
       setIsEditing(false);
 
+      setShowDatePicker(false);
+
       toast.success('Profile updated successfully!');
     } catch (error) {
       toast.error('Unable to update profile.');
     }
   };
 
+  // ===================================================
+  // CANCEL EDIT
+  // ===================================================
+
   const handleCancel = () => {
     setFormData(profile);
 
     setIsEditing(false);
 
+    setShowDatePicker(false);
+
     toast.warning('Profile changes cancelled.');
   };
+
+  // ===================================================
+  // CHECK UNSAVED CHANGES
+  // ===================================================
+
+  const hasUnsavedChanges =
+    JSON.stringify(formData) !== JSON.stringify(profile);
+
+  // ===================================================
+  // CANCEL CONFIRMATION
+  // ===================================================
+
+  const confirmCancelEdit = () => {
+    if (!hasUnsavedChanges) {
+      handleCancel();
+      return;
+    }
+
+    setShowDiscardModal(true);
+  };
+
+  // ===================================================
+  // HEADER BACK
+  // ===================================================
+
+  const handleBackPress = () => {
+    if (!isEditing) {
+      navigation.goBack();
+      return;
+    }
+
+    if (!hasUnsavedChanges) {
+      setShowDatePicker(false);
+
+      navigation.goBack();
+
+      return;
+    }
+
+    setShowDiscardModal(true);
+  };
+
+  // ===================================================
+  // ANDROID HARDWARE BACK
+  // ===================================================
+
+  useEffect(() => {
+    const backAction = () => {
+      // ---------------------------------------------
+      // DATE PICKER OPEN
+      // ---------------------------------------------
+
+      if (showDatePicker) {
+        setShowDatePicker(false);
+
+        return true;
+      }
+
+      // ---------------------------------------------
+      // EDIT MODE
+      // ---------------------------------------------
+
+      if (isEditing) {
+        handleBackPress();
+
+        return true;
+      }
+
+      // ---------------------------------------------
+      // NORMAL MODE
+      // ---------------------------------------------
+
+      navigation.goBack();
+
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      backAction,
+    );
+
+    return () => {
+      backHandler.remove();
+    };
+  }, [isEditing, showDatePicker, formData, profile, navigation]);
+
+  useEffect(() => {
+    if (showDiscardModal) {
+      Animated.spring(modalAnim, {
+        toValue: 1,
+        friction: 8,
+        tension: 70,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      Animated.timing(modalAnim, {
+        toValue: 0,
+        duration: 150,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [showDiscardModal, modalAnim]);
+
+  // ===================================================
+  // DATE OBJECT
+  // ===================================================
+
+  const getDateValue = () => {
+    if (!formData.dob) {
+      return new Date(2000, 0, 1);
+    }
+
+    const parts = formData.dob.split('/');
+
+    if (parts.length !== 3) {
+      return new Date(2000, 0, 1);
+    }
+
+    const day = parseInt(parts[0], 10);
+
+    const month = parseInt(parts[1], 10) - 1;
+
+    const year = parseInt(parts[2], 10);
+
+    const date = new Date(year, month, day);
+
+    if (Number.isNaN(date.getTime())) {
+      return new Date(2000, 0, 1);
+    }
+
+    return date;
+  };
+
+  // ===================================================
+  // DATE CHANGE
+  // ===================================================
+
+  const handleDateChange = (event, selectedDate) => {
+    setShowDatePicker(false);
+
+    if (event?.type === 'dismissed' || !selectedDate) {
+      return;
+    }
+
+    const day = String(selectedDate.getDate()).padStart(2, '0');
+
+    const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
+
+    const year = selectedDate.getFullYear();
+
+    handleChange('dob', `${day}/${month}/${year}`);
+  };
+
+  // ===================================================
+  // UI
+  // ===================================================
 
   return (
     <SafeAreaView
@@ -98,8 +294,25 @@ const ProfileScreen = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
+        {/* =============================================
+            HEADER
+        ============================================= */}
+
         <View style={styles.header}>
-          <View>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleBackPress}
+            style={[
+              styles.backButton,
+              {
+                backgroundColor: theme.primaryLight,
+              },
+            ]}
+          >
+            <MaterialIcons name="arrow-back" size={19} color={theme.primary} />
+          </TouchableOpacity>
+
+          <View style={styles.headerContent}>
             <Text
               style={[
                 styles.headerTitle,
@@ -123,20 +336,18 @@ const ProfileScreen = () => {
             </Text>
           </View>
 
-          {/* EDIT BUTTON */}
-
           {!isEditing && (
             <TouchableOpacity
               activeOpacity={0.8}
+              onPress={handleEdit}
               style={[
                 styles.editButton,
                 {
                   backgroundColor: theme.primaryLight,
                 },
               ]}
-              onPress={handleEdit}
             >
-              <MaterialIcons name="edit" size={18} color={theme.primary} />
+              <MaterialIcons name="edit" size={15} color={theme.primary} />
 
               <Text
                 style={[
@@ -151,6 +362,10 @@ const ProfileScreen = () => {
             </TouchableOpacity>
           )}
         </View>
+
+        {/* =============================================
+            PROFILE CARD
+        ============================================= */}
 
         <View
           style={[
@@ -175,8 +390,6 @@ const ProfileScreen = () => {
               ]}
             />
 
-            {/* CAMERA BUTTON */}
-
             {isEditing && (
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -194,8 +407,6 @@ const ProfileScreen = () => {
             )}
           </View>
 
-          {/* PROFILE NAME */}
-
           <Text
             style={[
               styles.profileName,
@@ -206,8 +417,6 @@ const ProfileScreen = () => {
           >
             {formData.name || 'Your Name'}
           </Text>
-
-          {/* PROFILE STREAM */}
 
           <Text
             style={[
@@ -220,6 +429,11 @@ const ProfileScreen = () => {
             {formData.stream || 'Your Stream'}
           </Text>
         </View>
+
+        {/* =============================================
+            PERSONAL INFORMATION
+        ============================================= */}
+
         <View
           style={[
             styles.section,
@@ -241,6 +455,10 @@ const ProfileScreen = () => {
             Personal Information
           </Text>
 
+          {/* ===========================================
+              NAME
+          =========================================== */}
+
           <View style={styles.inputGroup}>
             <Text
               style={[
@@ -256,14 +474,11 @@ const ProfileScreen = () => {
             <View
               style={[
                 styles.inputWrapper,
-
                 {
                   backgroundColor: isEditing ? theme.input : theme.surface,
 
-                  borderColor: isEditing ? theme.border : theme.border,
+                  borderColor: theme.border,
                 },
-
-                !isEditing && styles.disabledInput,
               ]}
             >
               <MaterialIcons
@@ -288,6 +503,10 @@ const ProfileScreen = () => {
             </View>
           </View>
 
+          {/* ===========================================
+              DATE OF BIRTH
+          =========================================== */}
+
           <View style={styles.inputGroup}>
             <Text
               style={[
@@ -300,17 +519,17 @@ const ProfileScreen = () => {
               Date of Birth
             </Text>
 
-            <View
+            <TouchableOpacity
+              activeOpacity={isEditing ? 0.7 : 1}
+              disabled={!isEditing}
+              onPress={() => setShowDatePicker(true)}
               style={[
                 styles.inputWrapper,
-
                 {
                   backgroundColor: isEditing ? theme.input : theme.surface,
 
                   borderColor: theme.border,
                 },
-
-                !isEditing && styles.disabledInput,
               ]}
             >
               <MaterialIcons
@@ -319,24 +538,63 @@ const ProfileScreen = () => {
                 color={theme.textSecondary}
               />
 
-              <TextInput
-                value={formData.dob}
-                editable={isEditing}
-                onChangeText={value => handleChange('dob', value)}
-                placeholder="DD/MM/YYYY"
-                placeholderTextColor={theme.textMuted}
+              <Text
                 style={[
-                  styles.input,
+                  styles.dateText,
                   {
-                    color: theme.text,
+                    color: formData.dob ? theme.text : theme.textMuted,
                   },
                 ]}
-                keyboardType="numbers-and-punctuation"
+              >
+                {formData.dob || 'DD/MM/YYYY'}
+              </Text>
+
+              {isEditing && (
+                <MaterialIcons
+                  name="calendar-today"
+                  size={19}
+                  color={theme.primary}
+                />
+              )}
+            </TouchableOpacity>
+
+            {/* =========================================
+                DATE PICKER
+            ========================================= */}
+
+            {showDatePicker && isEditing && (
+              <DateTimePicker
+                value={getDateValue()}
+                mode="date"
+                display="calendar"
+                design="material"
+                initialInputMode="default"
+                onChange={handleDateChange}
+                maximumDate={new Date()}
+                positiveButton={{
+                  label: 'OK',
+                  textColor: theme.primary,
+                }}
+                negativeButton={{
+                  label: 'CANCEL',
+                  textColor: theme.primary,
+                }}
               />
-            </View>
+            )}
           </View>
 
-          <View style={styles.inputGroup}>
+          {/* ===========================================
+              STREAM
+          =========================================== */}
+
+          <View
+            style={[
+              styles.inputGroup,
+              {
+                marginBottom: 0,
+              },
+            ]}
+          >
             <Text
               style={[
                 styles.label,
@@ -351,14 +609,11 @@ const ProfileScreen = () => {
             <View
               style={[
                 styles.inputWrapper,
-
                 {
                   backgroundColor: isEditing ? theme.input : theme.surface,
 
                   borderColor: theme.border,
                 },
-
-                !isEditing && styles.disabledInput,
               ]}
             >
               <MaterialIcons
@@ -384,12 +639,15 @@ const ProfileScreen = () => {
           </View>
         </View>
 
+        {/* =============================================
+            EDIT BUTTONS
+        ============================================= */}
+
         {isEditing && (
           <View style={styles.buttonRow}>
-            {/* CANCEL */}
-
             <TouchableOpacity
               activeOpacity={0.8}
+              onPress={confirmCancelEdit}
               style={[
                 styles.cancelButton,
                 {
@@ -398,7 +656,6 @@ const ProfileScreen = () => {
                   borderColor: theme.border,
                 },
               ]}
-              onPress={handleCancel}
             >
               <Text
                 style={[
@@ -412,22 +669,24 @@ const ProfileScreen = () => {
               </Text>
             </TouchableOpacity>
 
-            {/* SAVE */}
-
             <TouchableOpacity
               activeOpacity={0.8}
+              onPress={handleSave}
               style={[
                 styles.saveButton,
                 {
                   backgroundColor: theme.primary,
                 },
               ]}
-              onPress={handleSave}
             >
               <Text style={styles.saveButtonText}>Save Profile</Text>
             </TouchableOpacity>
           </View>
         )}
+
+        {/* =============================================
+            INFO
+        ============================================= */}
 
         {!isEditing && (
           <View
@@ -448,7 +707,7 @@ const ProfileScreen = () => {
                 },
               ]}
             >
-              <MaterialIcons name="check" size={18} color="#ffffff" />
+              <MaterialIcons name="check" size={18} color="#fff" />
             </View>
 
             <View style={styles.infoContent}>
@@ -478,9 +737,203 @@ const ProfileScreen = () => {
           </View>
         )}
       </ScrollView>
+
+      <Modal
+        visible={showDiscardModal}
+        transparent={true}
+        animationType="none"
+        statusBarTranslucent={true}
+        onRequestClose={() => setShowDiscardModal(false)}
+      >
+        <View
+          style={[
+            styles.modalOverlay,
+            {
+              backgroundColor: isDark
+                ? 'rgba(2, 6, 23, 0.82)'
+                : 'rgba(15, 23, 42, 0.48)',
+            },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.modalCard,
+
+              {
+                backgroundColor: theme.card,
+
+                borderColor: theme.border,
+
+                opacity: modalAnim,
+
+                transform: [
+                  {
+                    scale: modalAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.88, 1],
+                    }),
+                  },
+
+                  {
+                    translateY: modalAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [20, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            {/* =============================================
+          ICON
+      ============================================= */}
+
+            <View
+              style={[
+                styles.modalIcon,
+
+                {
+                  backgroundColor: isDark ? 'rgba(245,158,11,0.14)' : '#fffbeb',
+                },
+              ]}
+            >
+              <MaterialIcons name="edit-off" size={27} color="#f59e0b" />
+            </View>
+
+            {/* =============================================
+          TITLE
+      ============================================= */}
+
+            <Text
+              style={[
+                styles.modalTitle,
+                {
+                  color: theme.text,
+                },
+              ]}
+            >
+              Discard Changes?
+            </Text>
+
+            {/* =============================================
+          DESCRIPTION
+      ============================================= */}
+
+            <Text
+              style={[
+                styles.modalDescription,
+                {
+                  color: theme.textSecondary,
+                },
+              ]}
+            >
+              You have unsaved changes.
+              {'\n'}
+              Are you sure you want to leave?
+            </Text>
+
+            {/* =============================================
+          INFO
+      ============================================= */}
+
+            <View
+              style={[
+                styles.modalInfo,
+
+                {
+                  backgroundColor: isDark ? 'rgba(14,165,233,0.10)' : '#f0f9ff',
+
+                  borderColor: isDark ? '#075985' : '#bae6fd',
+                },
+              ]}
+            >
+              <MaterialIcons
+                name="info-outline"
+                size={17}
+                color={theme.primary}
+              />
+
+              <Text
+                style={[
+                  styles.modalInfoText,
+                  {
+                    color: theme.textSecondary,
+                  },
+                ]}
+              >
+                Your profile changes haven't been saved yet.
+              </Text>
+            </View>
+
+            {/* =============================================
+          BUTTONS
+      ============================================= */}
+
+            <View style={styles.modalButtons}>
+              {/* KEEP EDITING */}
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setShowDiscardModal(false)}
+                style={[
+                  styles.keepEditingButton,
+
+                  {
+                    backgroundColor: theme.primaryLight,
+
+                    borderColor: theme.primary,
+                  },
+                ]}
+              >
+                <MaterialIcons name="edit" size={17} color={theme.primary} />
+
+                <Text
+                  style={[
+                    styles.keepEditingText,
+                    {
+                      color: theme.primary,
+                    },
+                  ]}
+                >
+                  Keep Editing
+                </Text>
+              </TouchableOpacity>
+
+              {/* DISCARD */}
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  setShowDiscardModal(false);
+
+                  handleCancel();
+                }}
+                style={[
+                  styles.discardButton,
+                  {
+                    backgroundColor: theme.danger,
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name="delete-outline"
+                  size={18}
+                  color="#ffffff"
+                />
+
+                <Text style={styles.discardText}>Discard</Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
+
+// =====================================================
+// STYLES
+// =====================================================
 
 const styles = StyleSheet.create({
   container: {
@@ -491,47 +944,69 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 40,
   },
+
+  // =================================================
+  // HEADER
+  // =================================================
+
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 22,
+    marginBottom: 16,
+    minHeight: 42,
+  },
+
+  backButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 9,
+  },
+
+  headerContent: {
+    flex: 1,
+    justifyContent: 'center',
   },
 
   headerTitle: {
-    fontSize: 26,
+    fontSize: 20,
     fontWeight: '800',
+    lineHeight: 24,
   },
 
   headerSubtitle: {
-    marginTop: 4,
-    fontSize: 13,
+    marginTop: 1,
+    fontSize: 10.5,
+    lineHeight: 14,
   },
 
   editButton: {
+    height: 34,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-  },
-
-  editIcon: {
-    fontSize: 14,
-    marginRight: 5,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: 9,
+    marginLeft: 8,
   },
 
   editButtonText: {
-    fontSize: 13,
+    marginLeft: 4,
+    fontSize: 11,
     fontWeight: '700',
   },
+
+  // =================================================
+  // PROFILE
+  // =================================================
 
   profileCard: {
     borderRadius: 20,
     paddingVertical: 25,
     alignItems: 'center',
     marginBottom: 22,
-
     borderWidth: 1,
 
     shadowColor: '#000',
@@ -542,9 +1017,7 @@ const styles = StyleSheet.create({
     },
 
     shadowOpacity: 0.06,
-
     shadowRadius: 7,
-
     elevation: 2,
   },
 
@@ -564,20 +1037,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     bottom: 0,
-
     width: 34,
     height: 34,
-
     borderRadius: 17,
-
     alignItems: 'center',
     justifyContent: 'center',
-
     borderWidth: 3,
-  },
-
-  cameraText: {
-    fontSize: 15,
   },
 
   profileName: {
@@ -591,11 +1056,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
+  // =================================================
+  // SECTION
+  // =================================================
+
   section: {
     borderRadius: 18,
     padding: 18,
     marginBottom: 18,
-
     borderWidth: 1,
 
     shadowColor: '#000',
@@ -618,6 +1086,10 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
+  // =================================================
+  // INPUTS
+  // =================================================
+
   inputGroup: {
     marginBottom: 17,
   },
@@ -630,34 +1102,31 @@ const styles = StyleSheet.create({
 
   inputWrapper: {
     minHeight: 50,
-
     flexDirection: 'row',
     alignItems: 'center',
-
     borderWidth: 1,
-
     borderRadius: 12,
-
     paddingHorizontal: 13,
-  },
-
-  disabledInput: {
-    // Colors handled dynamically
-  },
-
-  inputIcon: {
-    fontSize: 17,
-    marginRight: 10,
   },
 
   input: {
     flex: 1,
     height: 48,
-
     fontSize: 14,
-
     paddingVertical: 0,
+    marginLeft: 10,
   },
+
+  dateText: {
+    flex: 1,
+    marginLeft: 10,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+
+  // =================================================
+  // BUTTONS
+  // =================================================
 
   buttonRow: {
     flexDirection: 'row',
@@ -667,13 +1136,9 @@ const styles = StyleSheet.create({
 
   cancelButton: {
     flex: 1,
-
     minHeight: 50,
-
     borderRadius: 12,
-
     borderWidth: 1,
-
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -685,53 +1150,36 @@ const styles = StyleSheet.create({
 
   saveButton: {
     flex: 1.5,
-
     minHeight: 50,
-
     borderRadius: 12,
-
     alignItems: 'center',
     justifyContent: 'center',
-
-    shadowColor: '#0ea5e9',
-
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-
-    shadowOpacity: 0.2,
-
-    shadowRadius: 5,
-
     elevation: 3,
   },
 
   saveButtonText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#fff',
   },
+
+  // =================================================
+  // INFO
+  // =================================================
 
   infoCard: {
     flexDirection: 'row',
-
     borderWidth: 1,
-
     borderRadius: 14,
-
     padding: 14,
   },
 
   infoIcon: {
     width: 30,
     height: 30,
-
     borderRadius: 15,
-
     alignItems: 'center',
     justifyContent: 'center',
-
     marginRight: 10,
   },
 
@@ -748,6 +1196,117 @@ const styles = StyleSheet.create({
   infoText: {
     fontSize: 12,
     lineHeight: 18,
+  },
+
+  // =====================================================
+  // DISCARD MODAL
+  // =====================================================
+
+  modalOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+  },
+
+  modalCard: {
+    width: '100%',
+    maxWidth: 350,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 19,
+    alignItems: 'center',
+    shadowColor: '#000',
+
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+
+    shadowOpacity: 0.22,
+    shadowRadius: 25,
+    elevation: 20,
+  },
+
+  modalIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 13,
+  },
+
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 7,
+  },
+
+  modalDescription: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginBottom: 15,
+  },
+
+  modalInfo: {
+    width: '100%',
+    minHeight: 42,
+    borderRadius: 11,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 11,
+    marginBottom: 18,
+  },
+
+  modalInfoText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    marginLeft: 7,
+  },
+
+  modalButtons: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 9,
+  },
+
+  keepEditingButton: {
+    flex: 1,
+    height: 45,
+    borderRadius: 11,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  keepEditingText: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 5,
+  },
+
+  discardButton: {
+    flex: 1,
+    height: 45,
+    borderRadius: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  discardText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 5,
   },
 });
 

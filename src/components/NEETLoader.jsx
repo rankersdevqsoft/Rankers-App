@@ -1,6 +1,7 @@
 import React, {
   useEffect,
   useRef,
+  useState,
 } from 'react';
 
 import {
@@ -18,48 +19,55 @@ import {
 } from '../context/ThemeContext';
 
 
+// =====================================================
+// NEETLoader
+// -----------------------------------------------------
+// - Background HAMESHA transparent hai — koi dark/light
+//   overlay nahi dikhega. Sirf ek chhota "doctor" style
+//   loader badge center me float karega, jab tak
+//   visible=true hai (yani jab tak API response nahi aata).
+// - Card ka size chhota rakha hai (140px) taaki peeche ka
+//   content clearly dikhta rahe.
+// =====================================================
+
 const NEETLoader = ({
   visible = true,
-  message = 'Preparing your dashboard...',
+  loadingText = 'Loading...',
+  message, // backward-compatible prop name
 }) => {
-
-  // =====================================================
-  // THEME
-  // =====================================================
 
   const {
     theme,
     isDark,
   } = useTheme();
 
+  const displayText = message || loadingText;
 
-  // =====================================================
-  // ANIMATION VALUES
-  // =====================================================
-
-  const rotateAnim = useRef(
-    new Animated.Value(0),
-  ).current;
-
-  const pulseAnim = useRef(
-    new Animated.Value(1),
-  ).current;
-
-  const dot1Anim = useRef(
-    new Animated.Value(0.35),
-  ).current;
-
-  const dot2Anim = useRef(
-    new Animated.Value(0.35),
-  ).current;
-
-  const dot3Anim = useRef(
-    new Animated.Value(0.35),
-  ).current;
+  const rotate = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(1)).current;
+  const heartbeat = useRef(new Animated.Value(0)).current;
+  const fade = useRef(new Animated.Value(0)).current;
 
 
   // =====================================================
-  // ANIMATIONS
+  // ENTRY / EXIT FADE (chhota sa smooth fade, bg nahi
+  // aata isliye ye sirf badge ka apna fade hai)
+  // =====================================================
+
+  useEffect(() => {
+
+    Animated.timing(fade, {
+      toValue: visible ? 1 : 0,
+      duration: 160,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+
+  }, [visible, fade]);
+
+
+  // =====================================================
+  // ANIMATIONS — ring rotate, icon pulse, heartbeat sweep
   // =====================================================
 
   useEffect(() => {
@@ -68,226 +76,68 @@ const NEETLoader = ({
       return;
     }
 
+    rotate.setValue(0);
+    pulse.setValue(1);
+    heartbeat.setValue(0);
 
-    // =================================================
-    // ROTATING RING
-    // =================================================
+    const rotateAnimation = Animated.loop(
+      Animated.timing(rotate, {
+        toValue: 1,
+        duration: 1400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
 
-    const rotation = Animated.loop(
-
-      Animated.timing(
-        rotateAnim,
-        {
-          toValue: 1,
-
-          duration: 1200,
-
-          easing: Easing.linear,
-
+    const pulseAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1.12,
+          duration: 550,
+          easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
-        },
-      ),
-
-    );
-
-
-    // =================================================
-    // ICON PULSE
-    // =================================================
-
-    const pulse = Animated.loop(
-
-      Animated.sequence([
-
-        Animated.timing(
-          pulseAnim,
-          {
-            toValue: 1.08,
-
-            duration: 650,
-
-            easing: Easing.inOut(
-              Easing.ease,
-            ),
-
-            useNativeDriver: true,
-          },
-        ),
-
-        Animated.timing(
-          pulseAnim,
-          {
-            toValue: 1,
-
-            duration: 650,
-
-            easing: Easing.inOut(
-              Easing.ease,
-            ),
-
-            useNativeDriver: true,
-          },
-        ),
-
+        }),
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 550,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
       ]),
-
     );
 
-
-    // =================================================
-    // DOT 1
-    // =================================================
-
-    const dot1 = Animated.loop(
-
+    // Heartbeat / EKG-style sweeping highlight — doctor feel
+    const heartbeatAnimation = Animated.loop(
       Animated.sequence([
-
-        Animated.timing(
-          dot1Anim,
-          {
-            toValue: 1,
-
-            duration: 450,
-
-            useNativeDriver: true,
-          },
-        ),
-
-        Animated.timing(
-          dot1Anim,
-          {
-            toValue: 0.35,
-
-            duration: 450,
-
-            useNativeDriver: true,
-          },
-        ),
-
+        Animated.timing(heartbeat, {
+          toValue: 1,
+          duration: 900,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        }),
+        Animated.timing(heartbeat, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: true,
+        }),
       ]),
-
     );
 
-
-    // =================================================
-    // DOT 2
-    // =================================================
-
-    const dot2 = Animated.loop(
-
-      Animated.sequence([
-
-        Animated.delay(150),
-
-        Animated.timing(
-          dot2Anim,
-          {
-            toValue: 1,
-
-            duration: 450,
-
-            useNativeDriver: true,
-          },
-        ),
-
-        Animated.timing(
-          dot2Anim,
-          {
-            toValue: 0.35,
-
-            duration: 450,
-
-            useNativeDriver: true,
-          },
-        ),
-
-      ]),
-
-    );
-
-
-    // =================================================
-    // DOT 3
-    // =================================================
-
-    const dot3 = Animated.loop(
-
-      Animated.sequence([
-
-        Animated.delay(300),
-
-        Animated.timing(
-          dot3Anim,
-          {
-            toValue: 1,
-
-            duration: 450,
-
-            useNativeDriver: true,
-          },
-        ),
-
-        Animated.timing(
-          dot3Anim,
-          {
-            toValue: 0.35,
-
-            duration: 450,
-
-            useNativeDriver: true,
-          },
-        ),
-
-      ]),
-
-    );
-
-
-    rotation.start();
-
-    pulse.start();
-
-    dot1.start();
-
-    dot2.start();
-
-    dot3.start();
-
-
-    // =================================================
-    // CLEANUP
-    // =================================================
+    rotateAnimation.start();
+    pulseAnimation.start();
+    heartbeatAnimation.start();
 
     return () => {
-
-      rotation.stop();
-      pulse.stop();
-      dot1.stop();
-      dot2.stop();
-      dot3.stop();
-
-      rotateAnim.stopAnimation();
-      pulseAnim.stopAnimation();
-
-      dot1Anim.stopAnimation();
-      dot2Anim.stopAnimation();
-      dot3Anim.stopAnimation();
-
+      rotateAnimation.stop();
+      pulseAnimation.stop();
+      heartbeatAnimation.stop();
+      rotate.stopAnimation();
+      pulse.stopAnimation();
+      heartbeat.stopAnimation();
     };
 
-  }, [
-    visible,
-    rotateAnim,
-    pulseAnim,
-    dot1Anim,
-    dot2Anim,
-    dot3Anim,
-  ]);
+  }, [visible, rotate, pulse, heartbeat]);
 
-
-  // =====================================================
-  // HIDE
-  // =====================================================
 
   if (!visible) {
     return null;
@@ -295,294 +145,110 @@ const NEETLoader = ({
 
 
   // =====================================================
-  // ROTATION
+  // COLORS
   // =====================================================
 
-  const rotate =
-    rotateAnim.interpolate({
+  const primary =
+    theme.primary || (isDark ? '#60a5fa' : '#2563eb');
 
-      inputRange: [0, 1],
+  const card =
+    theme.card || (isDark ? 'rgba(17,24,39,0.96)' : 'rgba(255,255,255,0.98)');
 
-      outputRange: [
-        '0deg',
-        '360deg',
-      ],
+  const text =
+    theme.text || (isDark ? '#f8fafc' : '#0f172a');
 
-    });
+  const secondary =
+    theme.textSecondary || (isDark ? '#94a3b8' : '#64748b');
 
+  const rotateValue = rotate.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
-  // =====================================================
-  // THEME COLORS
-  // =====================================================
+  const heartbeatTranslate = heartbeat.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-40, 40],
+  });
 
-  const overlayColor = isDark
-    ? 'rgba(2, 6, 23, 0.78)'
-    : 'rgba(15, 23, 42, 0.42)';
-
-
-  const cardBackground =
-    theme.card ||
-    (
-      isDark
-        ? '#111827'
-        : '#ffffff'
-    );
-
-
-  const primaryColor =
-    theme.primary ||
-    '#4f46e5';
-
-
-  const textColor =
-    theme.text ||
-    (
-      isDark
-        ? '#f8fafc'
-        : '#1e293b'
-    );
-
-
-  const secondaryTextColor =
-    theme.textSecondary ||
-    (
-      isDark
-        ? '#cbd5e1'
-        : '#475569'
-    );
-
-
-  const mutedColor =
-    theme.textMuted ||
-    '#94a3b8';
-
-
-  const iconBackground =
-    isDark
-      ? '#1e293b'
-      : '#eef2ff';
-
-
-  const ringSecondary =
-    isDark
-      ? '#818cf8'
-      : '#a5b4fc';
-
-
-  // =====================================================
-  // UI
-  // =====================================================
 
   return (
 
     <View
-      style={[
-        styles.overlay,
-        {
-          backgroundColor:
-            overlayColor,
-        },
-      ]}>
+      pointerEvents="box-none"
+      style={styles.overlay}
+    >
 
-      {/* =================================================
-          LOADER CARD
-      ================================================= */}
-
-      <View
+      <Animated.View
         style={[
-          styles.loaderCard,
+          styles.card,
           {
-            backgroundColor:
-              cardBackground,
-
-            borderColor:
-              isDark
-                ? '#334155'
-                : '#e2e8f0',
+            backgroundColor: card,
+            borderColor: isDark ? '#1e293b' : '#e2e8f0',
+            opacity: fade,
+            transform: [
+              {
+                scale: fade.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.9, 1],
+                }),
+              },
+            ],
           },
-        ]}>
+        ]}
+      >
 
-        {/* =============================================
-            DOCTOR ICON
-        ============================================= */}
+        {/* =================================================
+            ICON — rotating scan ring + pulsing doctor icon
+        ================================================= */}
 
-        <View
-          style={styles.iconWrapper}>
-
-          {/* ROTATING RING */}
+        <View style={styles.loader}>
 
           <Animated.View
             style={[
-              styles.outerRing,
+              styles.ring,
               {
-                borderTopColor:
-                  primaryColor,
-
-                borderBottomColor:
-                  ringSecondary,
-
-                transform: [
-                  {
-                    rotate,
-                  },
-                ],
+                borderTopColor: primary,
+                borderRightColor: primary,
+                transform: [{ rotate: rotateValue }],
               },
             ]}
           />
 
-          {/* PULSING DOCTOR ICON */}
-
           <Animated.View
             style={[
-              styles.iconContainer,
+              styles.iconBox,
               {
-                backgroundColor:
-                  iconBackground,
-
-                transform: [
-                  {
-                    scale:
-                      pulseAnim,
-                  },
-                ],
+                backgroundColor: isDark ? '#1e293b' : '#eff6ff',
+                transform: [{ scale: pulse }],
               },
-            ]}>
-
+            ]}
+          >
             <MaterialIcons
-              name="health-and-safety"
-              size={26}
-              color={primaryColor}
+              name="medical-services"
+              size={22}
+              color={primary}
             />
-
-          </Animated.View>
-
-        </View>
-
-
-        {/* =================================================
-            NEET
-        ================================================= */}
-
-        <Text
-          style={[
-            styles.title,
-            {
-              color:
-                textColor,
-            },
-          ]}>
-
-          NEET
-
-        </Text>
-
-
-        {/* =================================================
-            SUBTITLE
-        ================================================= */}
-
-        <Text
-          style={[
-            styles.subtitle,
-            {
-              color:
-                secondaryTextColor,
-            },
-          ]}>
-
-          Preparing your learning space
-
-        </Text>
-
-
-        {/* =================================================
-            MESSAGE
-        ================================================= */}
-
-        <Text
-          style={[
-            styles.message,
-            {
-              color:
-                mutedColor,
-            },
-          ]}>
-
-          {message}
-
-        </Text>
-
-
-        {/* =================================================
-            ANIMATED DOTS
-        ================================================= */}
-
-        <View
-          style={styles.dotsContainer}>
-
-          <Animated.View
-            style={[
-              styles.dot,
-              {
-                backgroundColor:
-                  primaryColor,
-
-                opacity:
-                  dot1Anim,
-
-                transform: [
-                  {
-                    scale:
-                      dot1Anim,
-                  },
-                ],
-              },
-            ]}
-          />
-
-          <Animated.View
-            style={[
-              styles.dot,
-              {
-                backgroundColor:
-                  primaryColor,
-
-                opacity:
-                  dot2Anim,
-
-                transform: [
-                  {
-                    scale:
-                      dot2Anim,
-                  },
-                ],
-              },
-            ]}
-          />
-
-          <Animated.View
-            style={[
-              styles.dot,
-              {
-                backgroundColor:
-                  primaryColor,
-
-                opacity:
-                  dot3Anim,
-
-                transform: [
-                  {
-                    scale:
-                      dot3Anim,
-                  },
-                ],
-              },
-            ]}
-          />
+          </Animated.View>          
 
         </View>
 
-      </View>
+
+        {/* =================================================
+            LOADING TEXT
+        ================================================= */}
+
+        <Text
+          numberOfLines={1}
+          style={[styles.loadingText, { color: text }]}
+        >
+          {displayText}
+        </Text>
+
+        <Text style={[styles.subText, { color: secondary }]}>
+          Please wait
+        </Text>
+
+      </Animated.View>
 
     </View>
   );
@@ -595,207 +261,86 @@ const NEETLoader = ({
 
 const styles = StyleSheet.create({
 
-  // ===================================================
-  // OVERLAY
-  // ===================================================
-
   overlay: {
-
     position: 'absolute',
-
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-
     zIndex: 9999,
-
-    justifyContent: 'center',
-
     alignItems: 'center',
-
+    justifyContent: 'center',
+    // NOTE: backgroundColor intentionally NOT set here
+    // -> stays fully transparent, no dim/backdrop ever.
   },
 
-
-  // ===================================================
-  // SMALL CARD
-  // ===================================================
-
-  loaderCard: {
-
-    width: 235,
-
-    paddingVertical: 22,
-
-    paddingHorizontal: 18,
-
-    borderRadius: 18,
-
-    alignItems: 'center',
-
-    justifyContent: 'center',
-
+  card: {
+    width: 140,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    borderRadius: 16,
     borderWidth: 1,
-
-    elevation: 14,
-
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 10,
     shadowColor: '#000',
-
-    shadowOffset: {
-      width: 0,
-      height: 7,
-    },
-
-    shadowOpacity: 0.16,
-
-    shadowRadius: 15,
-
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
   },
 
-
-  // ===================================================
-  // ICON WRAPPER
-  // ===================================================
-
-  iconWrapper: {
-
-    width: 64,
-
-    height: 64,
-
+  loader: {
+    width: 52,
+    height: 52,
     alignItems: 'center',
-
     justifyContent: 'center',
-
+    overflow: 'visible',
   },
 
-
-  // ===================================================
-  // ICON CIRCLE
-  // ===================================================
-
-  iconContainer: {
-
-    width: 48,
-
-    height: 48,
-
-    borderRadius: 24,
-
-    alignItems: 'center',
-
-    justifyContent: 'center',
-
-  },
-
-
-  // ===================================================
-  // ROTATING RING
-  // ===================================================
-
-  outerRing: {
-
+  ring: {
     position: 'absolute',
-
-    width: 62,
-
-    height: 62,
-
-    borderRadius: 31,
-
-    borderWidth: 2.5,
-
-    borderRightColor:
-      'transparent',
-
-    borderLeftColor:
-      'transparent',
-
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 2,
+    borderBottomColor: 'transparent',
+    borderLeftColor: 'transparent',
   },
 
-
-  // ===================================================
-  // TITLE
-  // ===================================================
-
-  title: {
-
-    marginTop: 13,
-
-    fontSize: 21,
-
-    fontWeight: '900',
-
-    letterSpacing: 2,
-
-  },
-
-
-  // ===================================================
-  // SUBTITLE
-  // ===================================================
-
-  subtitle: {
-
-    marginTop: 3,
-
-    fontSize: 12,
-
-    fontWeight: '700',
-
-    textAlign: 'center',
-
-  },
-
-
-  // ===================================================
-  // MESSAGE
-  // ===================================================
-
-  message: {
-
-    marginTop: 5,
-
-    fontSize: 10.5,
-
-    lineHeight: 15,
-
-    textAlign: 'center',
-
-  },
-
-
-  // ===================================================
-  // DOTS
-  // ===================================================
-
-  dotsContainer: {
-
-    flexDirection: 'row',
-
+  iconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
-
     justifyContent: 'center',
-
-    marginTop: 13,
-
-    gap: 5,
-
   },
 
+  ekgClip: {
+    position: 'absolute',
+    bottom: -6,
+    width: 40,
+    height: 2,
+    borderRadius: 1,
+    overflow: 'hidden',
+  },
 
-  // ===================================================
-  // DOT
-  // ===================================================
+  ekgSweep: {
+    width: 14,
+    height: 2,
+    borderRadius: 1,
+  },
 
-  dot: {
+  loadingText: {
+    marginTop: 10,
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
 
-    width: 5.5,
-
-    height: 5.5,
-
-    borderRadius: 3,
-
+  subText: {
+    marginTop: 2,
+    fontSize: 9,
+    fontWeight: '500',
   },
 
 });

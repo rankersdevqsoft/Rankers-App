@@ -1,6 +1,16 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+
+import {
+  Appearance,
+} from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
 
 // =====================================================
 // LIGHT THEME
@@ -40,6 +50,7 @@ export const lightTheme = {
   overlay: 'rgba(0,0,0,0.55)',
 };
 
+
 // =====================================================
 // DARK THEME
 // =====================================================
@@ -78,64 +89,177 @@ export const darkTheme = {
   overlay: 'rgba(0,0,0,0.75)',
 };
 
+
 // =====================================================
 // CONTEXT
 // =====================================================
 
 const ThemeContext = createContext(null);
 
+
 // =====================================================
 // PROVIDER
 // =====================================================
 
-export const ThemeProvider = ({ children }) => {
+export const ThemeProvider = ({children}) => {
+
   const [isDark, setIsDark] = useState(false);
+
+  const [themeLoaded, setThemeLoaded] =
+    useState(false);
+
+
+  // ===================================================
+  // APPLY NATIVE THEME
+  // ===================================================
+
+  useEffect(() => {
+
+    if (!themeLoaded) {
+      return;
+    }
+
+    Appearance.setColorScheme(
+      isDark
+        ? 'dark'
+        : 'light',
+    );
+
+  }, [isDark, themeLoaded]);
+
 
   // ===================================================
   // LOAD SAVED THEME
   // ===================================================
 
   useEffect(() => {
-    const loadTheme = async () => {
-      try {
-        const savedTheme = await AsyncStorage.getItem('APP_THEME');
 
-        if (savedTheme === 'dark') {
-          setIsDark(true);
-        } else {
-          setIsDark(false);
-        }
+    const loadTheme = async () => {
+
+      try {
+
+        const savedTheme =
+          await AsyncStorage.getItem(
+            'APP_THEME',
+          );
+
+
+        const dark =
+          savedTheme === 'dark';
+
+
+        setIsDark(dark);
+
+
+        // Apply native theme immediately
+
+        Appearance.setColorScheme(
+          dark
+            ? 'dark'
+            : 'light',
+        );
+
       } catch (error) {
-        console.log('❌ THEME LOAD ERROR:', error);
+
+        console.log(
+          '❌ THEME LOAD ERROR:',
+          error,
+        );
+
+        // Fallback to light
+
+        setIsDark(false);
+
+        Appearance.setColorScheme(
+          'light',
+        );
+
+      } finally {
+
+        setThemeLoaded(true);
+
       }
+
     };
 
+
     loadTheme();
+
   }, []);
 
+
   // ===================================================
-  // TOGGLE
+  // TOGGLE THEME
   // ===================================================
 
   const toggleTheme = async () => {
-    const newTheme = !isDark;
+
+    const newTheme =
+      !isDark;
+
+
+    // Update React UI
 
     setIsDark(newTheme);
 
+
+    // Update native Android UI
+
+    Appearance.setColorScheme(
+      newTheme
+        ? 'dark'
+        : 'light',
+    );
+
+
     try {
-      await AsyncStorage.setItem('APP_THEME', newTheme ? 'dark' : 'light');
+
+      await AsyncStorage.setItem(
+        'APP_THEME',
+        newTheme
+          ? 'dark'
+          : 'light',
+      );
+
     } catch (error) {
-      console.log('❌ THEME SAVE ERROR:', error);
+
+      console.log(
+        '❌ THEME SAVE ERROR:',
+        error,
+      );
+
     }
+
   };
+
 
   // ===================================================
   // CURRENT THEME
   // ===================================================
 
-  const theme = isDark ? darkTheme : lightTheme;
+  const theme =
+    isDark
+      ? darkTheme
+      : lightTheme;
+
+
+  // ===================================================
+  // WAIT FOR SAVED THEME
+  // ===================================================
+
+  if (!themeLoaded) {
+
+    return null;
+
+  }
+
+
+  // ===================================================
+  // PROVIDER
+  // ===================================================
 
   return (
+
     <ThemeContext.Provider
       value={{
         theme,
@@ -143,21 +267,35 @@ export const ThemeProvider = ({ children }) => {
         toggleTheme,
       }}
     >
+
       {children}
+
     </ThemeContext.Provider>
+
   );
+
 };
+
 
 // =====================================================
 // HOOK
 // =====================================================
 
 export const useTheme = () => {
-  const context = useContext(ThemeContext);
+
+  const context =
+    useContext(ThemeContext);
+
 
   if (!context) {
-    throw new Error('useTheme must be used inside ThemeProvider');
+
+    throw new Error(
+      'useTheme must be used inside ThemeProvider',
+    );
+
   }
 
+
   return context;
+
 };

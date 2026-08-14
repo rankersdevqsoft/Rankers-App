@@ -11,10 +11,9 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import { useTheme } from '../context/ThemeContext';
-
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useNavigation } from '@react-navigation/native';
 
 const DUMMY_YEARS = ['2024', '2023', '2022', '2021', '2020'];
 
@@ -143,10 +142,9 @@ const DUMMY_QUESTIONS = [
 ];
 
 const PYQScreen = () => {
+  const navigation = useNavigation();
   const { theme } = useTheme();
-
   const isDark = theme?.mode === 'dark';
-
   const styles = createStyles(isDark);
 
   const [screen, setScreen] = useState('index');
@@ -393,11 +391,15 @@ const PYQScreen = () => {
       <SafeAreaView style={styles.container}>
         <View style={styles.testNavbar}>
           <TouchableOpacity
-            activeOpacity={0.7}
-            style={styles.backButton}
-            onPress={handleBackToIndex}
+            activeOpacity={0.8}
+            style={styles.mainBackButton}
+            onPress={() => navigation.goBack()}
           >
-            <MaterialIcons name="arrow-back" size={18} color="#64748b" />
+            <MaterialIcons
+              name="arrow-back"
+              size={20}
+              color={isDark ? '#f8fafc' : '#0f172a'}
+            />
           </TouchableOpacity>
 
           <View style={styles.testLogo}>
@@ -696,14 +698,38 @@ const PYQScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <View style={styles.mainTitleRow}>
-          <MaterialIcons
-            name="menu-book"
-            size={25}
-            color={isDark ? '#f8fafc' : '#0f172a'}
-          />
+        <View style={styles.headerTopRow}>
+          {/* BACK BUTTON */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={[
+              styles.mainBackButton,
+              {
+                backgroundColor: isDark ? '#334155' : '#f1f5f9',
+              },
+            ]}
+            onPress={() => navigation.goBack()}
+          >
+            <MaterialIcons
+              name="arrow-back"
+              size={20}
+              color={isDark ? '#f8fafc' : '#0f172a'}
+            />
+          </TouchableOpacity>
 
-          <Text style={styles.title}>Previous Year Questions</Text>
+          {/* TITLE */}
+          <View style={styles.mainTitleRow}>
+            <MaterialIcons
+              name="menu-book"
+              size={25}
+              color={isDark ? '#f8fafc' : '#0f172a'}
+            />
+
+            <Text style={styles.title}>Previous Year Questions</Text>
+          </View>
+
+          {/* RIGHT SPACER */}
+          <View style={styles.headerSpacer} />
         </View>
 
         <Text style={styles.subtitle}>
@@ -1659,6 +1685,37 @@ const createStyles = isDark =>
       color: isDark ? '#f8fafc' : '#0f172a',
       fontSize: 14,
       fontWeight: '700',
+    },
+
+    headerTopRow: {
+      width: '100%',
+      minHeight: 44,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+    },
+
+    mainBackButton: {
+      width: 38,
+      height: 38,
+      borderRadius: 11,
+      backgroundColor: isDark ? '#1e293b' : '#ffffff',
+      borderWidth: 1,
+      borderColor: isDark ? '#334155' : '#e2e8f0',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    headerSpacer: {
+      width: 38,
+    },
+
+    mainTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
     },
   });
 

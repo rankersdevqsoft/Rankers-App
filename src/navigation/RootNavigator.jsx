@@ -21,6 +21,7 @@ import BottomTabNavigator from './BottomTabNavigator';
 import PYQTestScreen from '../screens/PYQTestScreen';
 import ViewScoreScreen from '../screens/ViewScoreScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import ComingSoonScreen from '../screens/ComingSoonScreen';
 
 import {
   useTheme,
@@ -222,6 +223,13 @@ const RootNavigator = () => {
         name="ProfileScreen"
         component={
           ProfileScreen
+        }
+      />
+
+      <Stack.Screen
+        name="ComingSoonScreen"
+        component={
+          ComingSoonScreen
         }
       />
 

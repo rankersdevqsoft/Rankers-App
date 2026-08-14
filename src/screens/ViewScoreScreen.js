@@ -10,8 +10,9 @@ import {
 } from 'react-native';
 
 import {SafeAreaView} from 'react-native-safe-area-context';
-
 import {useTheme} from '../context/ThemeContext';
+import {useNavigation} from '@react-navigation/native';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 
 // =====================================================
@@ -336,6 +337,7 @@ const createDetailData = test => {
 
 const ViewScoreScreen = () => {
 
+  const navigation = useNavigation();
   const {theme} = useTheme();
 
   const styles = createStyles(theme);
@@ -458,25 +460,28 @@ const ViewScoreScreen = () => {
 
           ListHeaderComponent={() => (
 
-            <View
-              style={styles.pageHeader}>
+            <View style={styles.pageHeader}>
 
-              <Text
-                style={styles.pageTitle}>
+  <TouchableOpacity
+    activeOpacity={0.8}
+    onPress={() => navigation.goBack()}
+    style={styles.pageBackButton}>
+    <MaterialIcons
+      name="arrow-back"
+      size={20}
+      color={theme.text}
+    />
+  </TouchableOpacity>
 
-                My Test Attempt History
+  <Text style={styles.pageTitle}>
+    My Test Attempt History
+  </Text>
 
-              </Text>
+  <Text style={styles.pageSubtitle}>
+    Select any test to view detailed score breakdown and question review.
+  </Text>
 
-
-              <Text
-                style={styles.pageSubtitle}>
-
-                Select any test to view detailed score breakdown and question review.
-
-              </Text>
-
-            </View>
+</View>
           )}
 
           renderItem={({item}) => (
@@ -663,22 +668,21 @@ const ViewScoreScreen = () => {
         {/* BACK */}
 
         <TouchableOpacity
-          activeOpacity={0.8}
+  activeOpacity={0.8}
+  onPress={handleBackToList}
+  style={styles.backButton}>
 
-          onPress={
-            handleBackToList
-          }
+  <MaterialIcons
+    name="arrow-back"
+    size={20}
+    color={theme.text}
+  />
 
-          style={styles.backButton}>
+  <Text style={styles.backButtonText}>
+    Back to All Tests
+  </Text>
 
-          <Text
-            style={styles.backButtonText}>
-
-            ← Back to All Tests
-
-          </Text>
-
-        </TouchableOpacity>
+</TouchableOpacity>
 
 
         {/* HEADER */}
@@ -1872,6 +1876,32 @@ const createStyles = theme =>
       color:
         theme.textSecondary,
     },
+
+    pageBackButton: {
+  width: 38,
+  height: 38,
+  borderRadius: 11,
+  backgroundColor: theme.card,
+  borderWidth: 1,
+  borderColor: theme.border,
+  alignItems: 'center',
+  justifyContent: 'center',
+  marginBottom: 14,
+},
+
+backButton: {
+  alignSelf: 'flex-start',
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 7,
+  backgroundColor: theme.card,
+  borderWidth: 1,
+  borderColor: theme.border,
+  paddingVertical: 9,
+  paddingHorizontal: 12,
+  borderRadius: 10,
+  marginBottom: 16,
+},
 
   });
 

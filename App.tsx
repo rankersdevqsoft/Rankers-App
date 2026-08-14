@@ -1,27 +1,41 @@
 import React from 'react';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Provider } from 'react-redux';
+import { Provider, useSelector } from 'react-redux';
 import { NavigationContainer } from '@react-navigation/native';
+
 import RootNavigator from './src/navigation/RootNavigator';
 import Store from './src/redux/Store';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { ToastProvider } from './src/components/GlobalToast';
 import NEETLoader from './src/components/NEETLoader';
-const AppContent = () => {
+const AppContent: React.FC = () => {
   const { theme, isDark } = useTheme();
+
+  const isLoading = useSelector(
+    (state: any) => state?.appState?.isLoading ?? false,
+  );
+  const loadingMessage = useSelector(
+    (state: any) =>
+      state?.appState?.loadingMessage ?? 'Preparing your NEET dashboard...',
+  );
+
   return (
     <ToastProvider>
       <NavigationContainer>
         <StatusBar
           barStyle={isDark ? 'light-content' : 'dark-content'}
-          backgroundColor={theme.background}
+          backgroundColor={
+            theme?.background || (isDark ? '#020617' : '#f8fafc')
+          }
         />
 
         <RootNavigator />
-         <NEETLoader
-          visible={false}
-          message="Preparing your NEET dashboard..."
+
+        {/* GLOBAL LOADER */}
+        <NEETLoader
+          visible={isLoading} // Ab ye automatically API call aane par hi true hoga
+          message={loadingMessage}
         />
       </NavigationContainer>
     </ToastProvider>
@@ -29,10 +43,10 @@ const AppContent = () => {
 };
 
 // =====================================================
-// APP
+// MAIN APP COMPONENT
 // =====================================================
 
-const App = () => {
+const App: React.FC = () => {
   return (
     <Provider store={Store}>
       <SafeAreaProvider>

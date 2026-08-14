@@ -2,8 +2,6 @@ import React from 'react';
 
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
-import { Text } from 'react-native';
-
 import DashboardScreen from '../screens/DashboardScreen';
 
 import PYQScreen from '../screens/PYQScreen';

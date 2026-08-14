@@ -10,15 +10,10 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import { useDispatch } from 'react-redux';
-
 import { logOut } from '../redux/Action';
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import { useTheme } from '../context/ThemeContext';
-
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 const menuItems = [
@@ -35,12 +30,12 @@ const menuItems = [
   {
     name: 'Qbank',
     icon: 'menu-book',
-    route: 'Qbank',
+    route: 'ComingSoonScreen',
   },
   {
     name: 'Test Series',
     icon: 'quiz',
-    route: 'TestSeries',
+    route: 'ComingSoonScreen',
   },
   {
     name: 'PYQ',
@@ -50,7 +45,7 @@ const menuItems = [
   {
     name: 'Courses',
     icon: 'play-circle-outline',
-    route: 'Courses',
+    route: 'ComingSoonScreen',
   },
   {
     name: 'View Score',
