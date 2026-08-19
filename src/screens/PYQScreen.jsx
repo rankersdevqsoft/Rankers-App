@@ -393,7 +393,7 @@ const PYQScreen = () => {
           <TouchableOpacity
             activeOpacity={0.8}
             style={styles.mainBackButton}
-            onPress={() => navigation.goBack()}
+              onPress={handleBackToIndex}
           >
             <MaterialIcons
               name="arrow-back"

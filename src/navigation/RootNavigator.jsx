@@ -22,6 +22,7 @@ import PYQTestScreen from '../screens/PYQTestScreen';
 import ViewScoreScreen from '../screens/ViewScoreScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ComingSoonScreen from '../screens/ComingSoonScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
 
 import {
   useTheme,
@@ -226,11 +227,22 @@ const RootNavigator = () => {
         }
       />
 
+      {/* =============================================
+          COMING SOON
+      ============================================= */}
       <Stack.Screen
         name="ComingSoonScreen"
         component={
           ComingSoonScreen
         }
+      />
+
+      {/* =============================================
+          NOTIFICATIONS
+      ============================================= */}
+      <Stack.Screen
+        name="Notifications"
+        component={NotificationsScreen}
       />
 
     </Stack.Navigator>

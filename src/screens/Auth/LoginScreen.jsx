@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
+
 import {
-  Alert,
   Animated,
   Easing,
   Image,
@@ -14,292 +14,535 @@ import {
 } from 'react-native';
 
 import {useNavigation} from '@react-navigation/native';
-import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {httpRequest} from '../../redux/Action'; // Apne action ka path check kar lein
-import {API_END_POINTS} from '../../api/ApiEndPonts'; // Apne API endpoints ka path check kar lein
-import {RootStackParamList} from '../../navigation/RootNavigator';
+import {httpRequest} from '../../redux/Action';
+import {API_END_POINTS} from '../../api/ApiEndPonts';
+
+import {useToast} from '../../components/GlobalToast';
+import { useTheme } from '../../context/ThemeContext';
 
 const LoginScreen = () => {
   const navigation = useNavigation();
   const dispatch = useDispatch();
 
+  const {theme, isDark} = useTheme();
+
+  // Global Toast
+  const toast = useToast();
+
   const [email, setEmail] = useState('');
 
-  // Redux state se loading state access karna (jaise web mein kiya tha)
-  const loginState = useSelector((state) => state.apiReducer?.userSendSignup|| {});
-  const { loading } = loginState;
+  // Redux state
+  const loginState = useSelector(
+    state => state.apiReducer?.userSendSignup || {},
+  );
 
-  // Bubble & Bottle animations (jaise pehle the)
-  const bubble1 = useRef(new Animated.Value(0)).current;
-  const bubble2 = useRef(new Animated.Value(0)).current;
-  const bubble3 = useRef(new Animated.Value(0)).current;
-  const bottle1 = useRef(new Animated.Value(0)).current;
-  const bottle2 = useRef(new Animated.Value(0)).current;
+  const {loading} = loginState;
+
+  // Floating background elements for a modern EdTech look
+  const float1 = useRef(new Animated.Value(0)).current;
+  const float2 = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const animateBubble = (animation, duration, delay) => {
+    const animateElement = (
+      animation,
+      duration,
+      delay,
+    ) => {
       Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
+
           Animated.timing(animation, {
             toValue: 1,
             duration,
-            easing: Easing.linear,
+            easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
+
           Animated.timing(animation, {
             toValue: 0,
-            duration: 0,
+            duration,
+            easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
         ]),
       ).start();
     };
 
-    animateBubble(bubble1, 7000, 0);
-    animateBubble(bubble2, 9000, 1500);
-    animateBubble(bubble3, 8000, 3000);
-  }, [bubble1, bubble2, bubble3]);
+    animateElement(float1, 8000, 0);
+    animateElement(float2, 10000, 1000);
+  }, [float1, float2]);
 
   const handleLogin = () => {
     const trimmedEmail = email.trim();
 
+    // ==============================
+    // EMAIL REQUIRED
+    // ==============================
+
     if (!trimmedEmail) {
-      Alert.alert('Email Required', 'Please enter your email address.');
+      toast.warning(
+        'Please enter your student email address.',
+      );
+
       return;
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    // ==============================
+    // EMAIL VALIDATION
+    // ==============================
+
+    const emailRegex =
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     if (!emailRegex.test(trimmedEmail)) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      toast.warning(
+        'Please enter a valid email address to continue.',
+      );
+
       return;
     }
 
-    // Redux httpRequest dispatch pattern
+    // ==============================
+    // SEND OTP
+    // ==============================
+
     dispatch(
       httpRequest({
-        key: API_END_POINTS.userSendSignup.KEY, 
+        key: API_END_POINTS.userSendSignup.KEY,
+
         data: {
           email: trimmedEmail,
         },
-        onSuccess: (res) => {
+
+        // ==============================
+        // SUCCESS
+        // ==============================
+
+        onSuccess: res => {
           console.log('OTP Sent:', res);
-          Alert.alert(
-            'Success 🚀',
-            'OTP has been sent successfully.',
-            [
-              {
-                text: 'Continue',
-                onPress: () => {
-                  navigation.navigate('VerifyOTP', {
-                    email: trimmedEmail,
-                  });
-                },
-              },
-            ],
-            { cancelable: false },
+
+          toast.success(
+            'OTP has been sent to your email. Get ready to learn!',
           );
+
+          navigation.navigate('VerifyOTP', {
+            email: trimmedEmail,
+          });
         },
-        onError: (err) => {
+
+        // ==============================
+        // ERROR
+        // ==============================
+
+        onError: err => {
           console.log('OTP Error:', err);
+
           const message =
             err?.response?.data?.message ||
             err?.message ||
             'Failed to send OTP. Please try again.';
-          Alert.alert('Error', message);
+
+          toast.error(message);
         },
-      })
+      }),
     );
   };
 
+  // ==============================
+  // FLOATING ANIMATIONS
+  // ==============================
+
+  const translateY1 = float1.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -40],
+  });
+
+  const translateY2 = float2.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 30],
+  });
+
   return (
     <View style={styles.container}>
-      <View style={styles.ocean} />
-      <View style={styles.oceanLight} />
+
+      {/* ==============================
+          BACKGROUND EDTECH SHAPES
+      ============================== */}
+
+      <View style={styles.backgroundBase} />
+
+      <Animated.View
+        style={[
+          styles.bgShapeLeft,
+          {
+            transform: [
+              {
+                translateY: translateY1,
+              },
+            ],
+          },
+        ]}
+      />
+
+      <Animated.View
+        style={[
+          styles.bgShapeRight,
+          {
+            transform: [
+              {
+                translateY: translateY2,
+              },
+            ],
+          },
+        ]}
+      />
+
       <View style={styles.overlay} />
+
+      {/* ==============================
+          KEYBOARD CONTAINER
+      ============================== */}
 
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
+        }>
+
+        {/* ==============================
+            CARD
+        ============================== */}
+
         <View style={styles.card}>
+
+          {/* ==============================
+              LOGO
+          ============================== */}
+
           <View style={styles.logoWrapper}>
+
             <Image
               source={require('../../assets/rankers.jpg')}
               style={styles.logo}
               resizeMode="cover"
             />
+
+            {/* Optional badge for EdTech feel */}
+
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                LEARNING APP
+              </Text>
+            </View>
+
           </View>
+
+          {/* ==============================
+              HEADING
+          ============================== */}
 
           <View style={styles.headingContainer}>
-            <Text style={styles.title}>Welcome Back</Text>
-            <Text style={styles.subtitle}>Login with OTP</Text>
+
+            <Text style={styles.title}>
+              Welcome to Rankers
+            </Text>
+
+            <Text style={styles.subtitle}>
+              Empowering your educational journey.
+            </Text>
+
           </View>
 
+          {/* ==============================
+              EMAIL INPUT
+          ============================== */}
+
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>Email Address</Text>
+
+            <Text style={styles.label}>
+              Student Email Address
+            </Text>
+
             <TextInput
               style={styles.input}
-              placeholder="user@rankers.com"
-              placeholderTextColor="rgba(255,255,255,0.45)"
+              placeholder="student@rankers.edu"
+              placeholderTextColor="rgba(255,255,255,0.4)"
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
               editable={!loading}
-              selectionColor="#FFFFFF"
+              selectionColor="#4FACFE"
+              returnKeyType="done"
+              onSubmitEditing={handleLogin}
+              blurOnSubmit={true}
             />
+
           </View>
+
+          {/* ==============================
+              LOGIN BUTTON
+          ============================== */}
 
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
               styles.loginButton,
-              loading && styles.loginButtonDisabled,
+              loading &&
+                styles.loginButtonDisabled,
             ]}
             onPress={handleLogin}
             disabled={loading}>
+
             {loading ? (
+
               <View style={styles.loaderContainer}>
+
                 <View style={styles.loader} />
-                <Text style={styles.buttonText}>Sending OTP...</Text>
+
+                <Text style={styles.buttonText}>
+                  Sending OTP...
+                </Text>
+
               </View>
+
             ) : (
-              <Text style={styles.buttonText}>Send OTP</Text>
+
+              <Text style={styles.buttonText}>
+                Start Learning
+              </Text>
+
             )}
+
           </TouchableOpacity>
+
+          {/* ==============================
+              FOOTER
+          ============================== */}
+
+          <Text style={styles.footerText}>
+            By continuing, you agree to our Terms of
+            Service & Privacy Policy.
+          </Text>
+
         </View>
+
       </KeyboardAvoidingView>
+
     </View>
   );
 };
 
+// =====================================================
+// STYLES
+// =====================================================
+
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
-    backgroundColor: '#031b2e',
+    backgroundColor: '#0F172A',
     overflow: 'hidden',
   },
-  ocean: {
+
+  backgroundBase: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#063b5c',
+    backgroundColor: '#0F172A',
   },
-  oceanLight: {
+
+  bgShapeLeft: {
     position: 'absolute',
-    width: '180%',
-    height: '70%',
-    left: '-40%',
-    bottom: '-10%',
-    backgroundColor: 'rgba(0, 183, 255, 0.22)',
-    borderRadius: 500,
+    width: 300,
+    height: 300,
+    left: -100,
+    top: -50,
+    backgroundColor: '#3B82F6',
+    borderRadius: 150,
+    opacity: 0.15,
   },
+
+  bgShapeRight: {
+    position: 'absolute',
+    width: 400,
+    height: 400,
+    right: -150,
+    bottom: -100,
+    backgroundColor: '#8B5CF6',
+    borderRadius: 200,
+    opacity: 0.15,
+  },
+
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 8, 20, 0.42)',
+    backgroundColor:
+      'rgba(15, 23, 42, 0.6)',
     zIndex: 1,
     pointerEvents: 'none',
   },
+
   keyboardContainer: {
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 20,
     zIndex: 10,
   },
+
   card: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 400,
     alignSelf: 'center',
-    paddingHorizontal: 26,
-    paddingVertical: 32,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 28,
+    paddingVertical: 36,
+    borderRadius: 24,
+    backgroundColor:
+      'rgba(30, 41, 59, 0.7)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderColor:
+      'rgba(255,255,255,0.1)',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 15 },
-    shadowOpacity: 0.35,
-    shadowRadius: 25,
-    elevation: 15,
+    shadowOffset: {
+      width: 0,
+      height: 20,
+    },
+    shadowOpacity: 0.4,
+    shadowRadius: 30,
+    elevation: 20,
   },
+
   logoWrapper: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
+    position: 'relative',
   },
+
   logo: {
-    width: 90,
-    height: 90,
-    borderRadius: 20,
+    width: 85,
+    height: 85,
+    borderRadius: 22,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.5)',
+    borderColor: '#3B82F6',
   },
+
+  badge: {
+    position: 'absolute',
+    bottom: -10,
+    backgroundColor: '#3B82F6',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+
+  badgeText: {
+    color: '#FFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+
   headingContainer: {
     alignItems: 'center',
+    marginBottom: 32,
+    marginTop: 10,
+  },
+
+  title: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#F8FAFC',
+    letterSpacing: 0.5,
+  },
+
+  subtitle: {
+    marginTop: 8,
+    fontSize: 14,
+    color: '#94A3B8',
+    textAlign: 'center',
+  },
+
+  inputContainer: {
     marginBottom: 28,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  subtitle: {
-    marginTop: 6,
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.65)',
-  },
-  inputContainer: {
-    marginBottom: 24,
-  },
+
   label: {
     fontSize: 13,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.65)',
-    marginBottom: 9,
+    fontWeight: '600',
+    color: '#CBD5E1',
+    marginBottom: 8,
+    marginLeft: 4,
   },
+
   input: {
-    height: 54,
+    height: 56,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    paddingHorizontal: 16,
-    color: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor:
+      'rgba(59, 130, 246, 0.3)',
+    backgroundColor:
+      'rgba(15, 23, 42, 0.5)',
+    paddingHorizontal: 18,
+    color: '#F8FAFC',
     fontSize: 15,
   },
+
   loginButton: {
     height: 56,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0ea5e9',
-    shadowColor: '#0ea5e9',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
+    backgroundColor: '#2563EB',
+    shadowColor: '#3B82F6',
+    shadowOffset: {
+      width: 0,
+      height: 6,
+    },
+    shadowOpacity: 0.4,
     shadowRadius: 12,
     elevation: 8,
   },
+
   loginButtonDisabled: {
-    opacity: 0.7,
+    backgroundColor: '#475569',
+    shadowOpacity: 0,
+    elevation: 0,
   },
+
   buttonText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
+
   loaderContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
+
   loader: {
     width: 20,
     height: 20,
     borderRadius: 10,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.4)',
+    borderColor:
+      'rgba(255,255,255,0.3)',
     borderTopColor: '#FFFFFF',
   },
+
+  footerText: {
+    marginTop: 24,
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+
 });
 
 export default LoginScreen;

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, {useRef, useState} from 'react';
+
 import {
-  Alert,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -10,30 +11,76 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Toast from 'react-native-toast-message';
+
+import {useDispatch} from 'react-redux';
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useDispatch } from 'react-redux';
 
-import { httpRequest } from '../../redux/Action';
-import { API_END_POINTS } from '../../api/ApiEndPonts';
+import {httpRequest} from '../../redux/Action';
+import {API_END_POINTS} from '../../api/ApiEndPonts';
 
-const VerifyOtpScreen = ({ route, navigation }) => {
-  const { email } = route.params || {};
+import {useToast} from '../../components/GlobalToast';
+
+const VerifyOtpScreen = ({route, navigation}) => {
+  const {email} = route.params || {};
 
   const dispatch = useDispatch();
+
+  const toast = useToast();
 
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleVerify = () => {
-    const trimmedOtp = otp.trim();
+  // =====================================================
+  // PREVENT DUPLICATE API CALL
+  // =====================================================
 
-    if (!trimmedOtp || trimmedOtp.length !== 6) {
-      Alert.alert('OTP Required', 'Please enter a valid 6-digit OTP code.');
+  const verifyInProgress = useRef(false);
+
+  // =====================================================
+  // VERIFY OTP
+  // =====================================================
+
+  const handleVerify = (otpValue = otp) => {
+    // Prevent duplicate verification request
+    if (verifyInProgress.current) {
+      console.log(
+        '⚠️ OTP verification already in progress',
+      );
+
       return;
     }
 
+    const trimmedOtp = otpValue.trim();
+
+    // ===================================================
+    // OTP VALIDATION
+    // ===================================================
+
+    if (!trimmedOtp || trimmedOtp.length !== 6) {
+      toast.warning(
+        'Please enter a valid 6-digit OTP code.',
+      );
+
+      return;
+    }
+
+    // ===================================================
+    // LOCK VERIFICATION
+    // ===================================================
+
+    verifyInProgress.current = true;
+
     setLoading(true);
+
+    console.log(
+      '🚀 VERIFY OTP API CALL',
+      trimmedOtp,
+    );
+
+    // ===================================================
+    // VERIFY OTP API
+    // ===================================================
 
     dispatch(
       httpRequest({
@@ -45,190 +92,457 @@ const VerifyOtpScreen = ({ route, navigation }) => {
           accountType: 'User',
         },
 
+        // =================================================
+        // OTP SUCCESS
+        // =================================================
+
         onSuccess: async response => {
-          console.log('Verification Success:', response);
+          console.log(
+            '✅ Verification Success:',
+            response,
+          );
 
           try {
-            const accessTokenFromResponse = response?.accessToken;
+            // =============================================
+            // GET ACCESS TOKEN
+            // =============================================
 
-            const storedAccessToken = await AsyncStorage.getItem('accessToken');
+            const token =
+              response?.accessToken ||
+              response?.data?.accessToken ||
+              response?.token ||
+              response?.data?.token;
 
             console.log(
-              'Access Token From Response:',
-              accessTokenFromResponse ? 'FOUND' : 'NOT FOUND',
+              '🔑 ACCESS TOKEN:',
+              token ? 'FOUND' : 'NOT FOUND',
             );
 
-            console.log(
-              'Access Token From Storage:',
-              storedAccessToken ? 'FOUND' : 'NOT FOUND',
-            );
+            // =============================================
+            // TOKEN NOT FOUND
+            // =============================================
 
-            // ❌ Token nahi mila
-            if (!accessTokenFromResponse || !storedAccessToken) {
+            if (!token) {
+              console.log(
+                '❌ Authentication token not found',
+              );
+
               setLoading(false);
 
-              Toast.show({
-                type: 'error',
-                text1: 'Login Failed',
-                text2: 'Authentication token not found.',
-              });
+              verifyInProgress.current = false;
+
+              toast.error(
+                'Authentication token not found from server.',
+              );
 
               navigation.replace('Login');
+
               return;
             }
 
-            // ✅ Token mil gaya
-            setLoading(false);
+            // =============================================
+            // SAVE ACCESS TOKEN
+            // =============================================
 
-            Toast.show({
-              type: 'success',
-              text1: 'Login Successful',
-              text2: 'Welcome to Rankers!',
-            });
+            await AsyncStorage.setItem(
+              'accessToken',
+              token,
+            );
 
-            navigation.replace('UserDashboard');
+            console.log(
+              '✅ ACCESS TOKEN SAVED IN ASYNC STORAGE',
+            );
+
+            // =============================================
+            // GET REFRESH TOKEN
+            // =============================================
+
+            const refreshToken =
+              response?.refreshToken ||
+              response?.data?.refreshToken;
+
+            // =============================================
+            // SAVE REFRESH TOKEN
+            // =============================================
+
+            if (refreshToken) {
+              await AsyncStorage.setItem(
+                'refreshToken',
+                refreshToken,
+              );
+
+              console.log(
+                '✅ REFRESH TOKEN SAVED IN ASYNC STORAGE',
+              );
+            }
+
+            // =============================================
+            // NOW GET CURRENT USER
+            // =============================================
+
+            console.log(
+              '👤 Fetching logged-in user...',
+            );
+
+            dispatch(
+              httpRequest({
+                key: API_END_POINTS.userGetMe.KEY,
+
+                // =========================================
+                // USER GET ME SUCCESS
+                // =========================================
+
+                onSuccess: userResponse => {
+                  console.log(
+                    '✅ USER DATA:',
+                    userResponse,
+                  );
+
+                  setLoading(false);
+
+                  verifyInProgress.current = false;
+
+                  // =======================================
+                  // SUCCESS TOAST
+                  // =======================================
+
+                  toast.success(
+                    'Welcome to Rankers!',
+                  );
+
+                  // =======================================
+                  // GO TO DASHBOARD
+                  // =======================================
+
+                  navigation.reset({
+                    index: 0,
+
+                    routes: [
+                      {
+                        name: 'UserDashboard',
+                      },
+                    ],
+                  });
+                },
+
+                // =========================================
+                // USER GET ME ERROR
+                // =========================================
+
+                onError: userError => {
+                  console.log(
+                    '❌ GET USER ERROR:',
+                    userError,
+                  );
+
+                  setLoading(false);
+
+                  verifyInProgress.current = false;
+
+                  const message =
+                    userError?.message ||
+                    userError?.data?.message ||
+                    userError?.response?.data?.message ||
+                    'Unable to fetch user information.';
+
+                  toast.error(message);
+
+                  // Token already exists,
+                  // but user data could not be fetched.
+                  navigation.replace('Login');
+                },
+              }),
+            );
+
           } catch (error) {
-            console.log('Token verification error:', error);
+            console.log(
+              '❌ Token verification error:',
+              error,
+            );
 
             setLoading(false);
 
-            Toast.show({
-              type: 'error',
-              text1: 'Login Failed',
-              text2: 'Unable to verify authentication.',
-            });
+            verifyInProgress.current = false;
+
+            toast.error(
+              'Unable to verify authentication.',
+            );
 
             navigation.replace('Login');
           }
         },
 
+        // =================================================
+        // OTP ERROR
+        // =================================================
+
         onError: error => {
-          console.log('Verification Error:', error);
+          console.log(
+            '❌ Verification Error:',
+            error,
+          );
 
           setLoading(false);
+          verifyInProgress.current = false;
+          setOtp('');
 
           const message =
             error?.message ||
             error?.data?.message ||
+            error?.response?.data?.message ||
             'Unable to verify OTP. Please try again.';
 
-          Toast.show({
-            type: 'error',
-            text1: 'OTP Verification Failed',
-            text2: message,
-          });
+          toast.error(message);
 
-          navigation.replace('Login');
         },
       }),
     );
   };
+
   return (
     <View style={styles.container}>
-      {/* Background */}
-      <View style={styles.ocean} />
-      <View style={styles.oceanLight} />
+
+      {/* ==========================================
+          BACKGROUND
+      ========================================== */}
+
+      <View style={styles.backgroundBase} />
+
+      <Animated.View style={styles.bgShapeLeft} />
+
+      <Animated.View style={styles.bgShapeRight} />
+
       <View style={styles.overlay} />
+
+      {/* ==========================================
+          KEYBOARD CONTAINER
+      ========================================== */}
 
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
+        }>
+
+        {/* ==========================================
+            CARD
+        ========================================== */}
+
         <View style={styles.card}>
-          {/* Logo */}
+
+          {/* ==========================================
+              LOGO
+          ========================================== */}
+
           <View style={styles.logoWrapper}>
+
             <Image
               source={require('../../assets/rankers.jpg')}
               style={styles.logo}
               resizeMode="cover"
             />
+
+            <View style={styles.badge}>
+
+              <Text style={styles.badgeText}>
+                LEARNING APP
+              </Text>
+
+            </View>
+
           </View>
 
-          {/* Heading */}
+          {/* ==========================================
+              HEADING
+          ========================================== */}
+
           <View style={styles.headingContainer}>
-            <Text style={styles.title}>Verify OTP</Text>
 
-            <Text style={styles.subtitle}>Enter the 6-digit OTP sent to</Text>
+            <Text style={styles.title}>
+              Verify OTP
+            </Text>
 
-            <Text style={styles.emailText}>{email}</Text>
+            <Text style={styles.subtitle}>
+              Enter the 6-digit OTP sent to
+            </Text>
+
+            <Text style={styles.emailText}>
+              {email}
+            </Text>
+
           </View>
 
-          {/* OTP Input */}
+          {/* ==========================================
+              OTP INPUT
+          ========================================== */}
+
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>Verification Code</Text>
+
+            <Text style={styles.label}>
+              Verification Code
+            </Text>
 
             <TextInput
               style={styles.input}
               placeholder="Enter 6-digit OTP"
-              placeholderTextColor="rgba(255,255,255,0.45)"
+              placeholderTextColor="rgba(255,255,255,0.4)"
               value={otp}
               onChangeText={text => {
-                const numericValue = text.replace(/[^0-9]/g, '');
+                const numericValue = text
+                  .replace(/[^0-9]/g, '')
+                  .slice(0, 6);
+
                 setOtp(numericValue);
+
+                // ======================================
+                // AUTO VERIFY AFTER 6 DIGITS
+                // ======================================
+
+                if (
+                  numericValue.length === 6 &&
+                  !verifyInProgress.current
+                ) {
+                  setTimeout(() => {
+                    handleVerify(numericValue);
+                  }, 100);
+                }
               }}
               keyboardType="number-pad"
               maxLength={6}
               editable={!loading}
               autoFocus
-              selectionColor="#FFFFFF"
+              selectionColor="#4FACFE"
+              textAlign="center"
+              textContentType="oneTimeCode"
+              autoComplete="sms-otp"
+
+              // Android / iOS
+              returnKeyType="done"
+
+              onSubmitEditing={() => {
+                if (
+                  otp.length === 6 &&
+                  !verifyInProgress.current
+                ) {
+                  handleVerify(otp);
+                }
+              }}
+
+              blurOnSubmit
             />
+
           </View>
 
-          {/* Verify Button */}
+          {/* ==========================================
+              VERIFY BUTTON
+          ========================================== */}
+
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
               styles.verifyButton,
-              loading && styles.verifyButtonDisabled,
+              loading &&
+                styles.verifyButtonDisabled,
             ]}
-            onPress={handleVerify}
-            disabled={loading}
-          >
-            <Text style={styles.buttonText}>
-              {loading ? 'Verifying...' : 'Verify OTP'}
-            </Text>
+            onPress={() => handleVerify(otp)}
+            disabled={loading}>
+
+            {loading ? (
+
+              <View style={styles.loaderContainer}>
+
+                <View style={styles.loader} />
+
+                <Text style={styles.buttonText}>
+                  Verifying...
+                </Text>
+
+              </View>
+
+            ) : (
+
+              <Text style={styles.buttonText}>
+                Verify OTP
+              </Text>
+
+            )}
+
           </TouchableOpacity>
 
-          {/* Back */}
+          {/* ==========================================
+              BACK TO LOGIN
+          ========================================== */}
+
           <TouchableOpacity
+            activeOpacity={0.7}
             style={styles.backButton}
-            onPress={() => navigation.goBack()}
-            disabled={loading}
-          >
-            <Text style={styles.backText}>← Back to Login</Text>
+            onPress={() =>
+              navigation.goBack()
+            }
+            disabled={loading}>
+
+            <Text style={styles.backText}>
+              ← Back to Login
+            </Text>
+
           </TouchableOpacity>
+
         </View>
+
       </KeyboardAvoidingView>
+
     </View>
   );
 };
 
+// =====================================================
+// STYLES
+// SAME LOGIN / VERIFY UI
+// =====================================================
+
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
-    backgroundColor: '#031b2e',
+    backgroundColor: '#0F172A',
     overflow: 'hidden',
   },
 
-  ocean: {
+  backgroundBase: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#063b5c',
+    backgroundColor: '#0F172A',
   },
 
-  oceanLight: {
+  bgShapeLeft: {
     position: 'absolute',
-    width: '180%',
-    height: '70%',
-    left: '-40%',
-    bottom: '-10%',
-    backgroundColor: 'rgba(0, 183, 255, 0.22)',
-    borderRadius: 500,
+    width: 300,
+    height: 300,
+    left: -100,
+    top: -50,
+    backgroundColor: '#3B82F6',
+    borderRadius: 150,
+    opacity: 0.15,
+  },
+
+  bgShapeRight: {
+    position: 'absolute',
+    width: 400,
+    height: 400,
+    right: -150,
+    bottom: -100,
+    backgroundColor: '#8B5CF6',
+    borderRadius: 200,
+    opacity: 0.15,
   },
 
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 8, 20, 0.42)',
+    backgroundColor:
+      'rgba(15, 23, 42, 0.6)',
     zIndex: 1,
+    pointerEvents: 'none',
   },
 
   keyboardContainer: {
@@ -240,102 +554,158 @@ const styles = StyleSheet.create({
 
   card: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 400,
     alignSelf: 'center',
 
-    paddingHorizontal: 26,
-    paddingVertical: 32,
+    paddingHorizontal: 28,
+    paddingVertical: 36,
 
-    borderRadius: 28,
+    borderRadius: 24,
 
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor:
+      'rgba(30, 41, 59, 0.7)',
 
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+
+    borderColor:
+      'rgba(255,255,255,0.1)',
 
     shadowColor: '#000',
+
     shadowOffset: {
       width: 0,
-      height: 15,
+      height: 20,
     },
-    shadowOpacity: 0.35,
-    shadowRadius: 25,
 
-    elevation: 15,
+    shadowOpacity: 0.4,
+    shadowRadius: 30,
+
+    elevation: 20,
   },
 
   logoWrapper: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
+    position: 'relative',
   },
 
   logo: {
-    width: 90,
-    height: 90,
+    width: 85,
+    height: 85,
 
-    borderRadius: 20,
+    borderRadius: 22,
 
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.5)',
+    borderColor: '#3B82F6',
+  },
+
+  badge: {
+    position: 'absolute',
+
+    bottom: -10,
+
+    backgroundColor: '#3B82F6',
+
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+
+    borderRadius: 12,
+  },
+
+  badgeText: {
+    color: '#FFFFFF',
+
+    fontSize: 10,
+
+    fontWeight: '800',
+
+    letterSpacing: 1,
   },
 
   headingContainer: {
     alignItems: 'center',
-    marginBottom: 28,
+
+    marginBottom: 32,
+
+    marginTop: 10,
   },
 
   title: {
-    fontSize: 28,
+    fontSize: 26,
+
     fontWeight: '800',
-    color: '#FFFFFF',
+
+    color: '#F8FAFC',
+
+    letterSpacing: 0.5,
   },
 
   subtitle: {
-    marginTop: 6,
+    marginTop: 8,
+
     fontSize: 14,
-    color: 'rgba(255,255,255,0.65)',
+
+    color: '#94A3B8',
+
     textAlign: 'center',
   },
 
   emailText: {
-    marginTop: 6,
+    marginTop: 7,
+
     fontSize: 14,
+
     fontWeight: '700',
-    color: '#38bdf8',
+
+    color: '#4FACFE',
+
     textAlign: 'center',
+
+    maxWidth: '100%',
   },
 
   inputContainer: {
-    marginBottom: 24,
+    marginBottom: 28,
   },
 
   label: {
     fontSize: 13,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.65)',
-    marginBottom: 9,
+
+    fontWeight: '600',
+
+    color: '#CBD5E1',
+
+    marginBottom: 8,
+
+    marginLeft: 4,
   },
 
   input: {
-    height: 54,
+    height: 56,
 
     borderRadius: 14,
 
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderWidth: 1.5,
 
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderColor:
+      'rgba(59, 130, 246, 0.3)',
 
-    paddingHorizontal: 16,
+    backgroundColor:
+      'rgba(15, 23, 42, 0.5)',
 
-    color: '#FFFFFF',
+    paddingHorizontal: 18,
+
+    color: '#F8FAFC',
 
     fontSize: 20,
+
     fontWeight: '700',
 
-    letterSpacing: 7,
+    letterSpacing: 5,
 
     textAlign: 'center',
+
+    includeFontPadding: false,
   },
 
   verifyButton: {
@@ -344,43 +714,80 @@ const styles = StyleSheet.create({
     borderRadius: 14,
 
     alignItems: 'center',
+
     justifyContent: 'center',
 
-    backgroundColor: '#0ea5e9',
+    backgroundColor: '#2563EB',
 
-    shadowColor: '#0ea5e9',
+    shadowColor: '#3B82F6',
 
     shadowOffset: {
       width: 0,
-      height: 8,
+      height: 6,
     },
 
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.4,
+
     shadowRadius: 12,
 
     elevation: 8,
   },
 
   verifyButtonDisabled: {
-    opacity: 0.7,
+    backgroundColor: '#475569',
+
+    shadowOpacity: 0,
+
+    elevation: 0,
+  },
+
+  loaderContainer: {
+    flexDirection: 'row',
+
+    alignItems: 'center',
+
+    gap: 10,
+  },
+
+  loader: {
+    width: 20,
+
+    height: 20,
+
+    borderRadius: 10,
+
+    borderWidth: 3,
+
+    borderColor:
+      'rgba(255,255,255,0.3)',
+
+    borderTopColor: '#FFFFFF',
   },
 
   buttonText: {
     color: '#FFFFFF',
+
     fontSize: 16,
-    fontWeight: '800',
+
+    fontWeight: '700',
+
+    letterSpacing: 0.5,
   },
 
   backButton: {
     alignItems: 'center',
+
     marginTop: 20,
   },
 
   backText: {
-    color: 'rgba(255,255,255,0.75)',
-    fontSize: 14,
+    color: '#64748B',
+
+    fontSize: 13,
+
     fontWeight: '600',
   },
+
 });
 
 export default VerifyOtpScreen;

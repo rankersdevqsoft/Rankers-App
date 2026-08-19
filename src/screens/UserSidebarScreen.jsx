@@ -11,10 +11,11 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
-import { logOut } from '../redux/Action';
+import { httpRequest, logOut } from '../redux/Action';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { API_END_POINTS } from '../constants/API';
 
 const menuItems = [
   {
@@ -71,25 +72,46 @@ const UserSidebarScreen = ({ navigation, route }) => {
   // LOGOUT
   // ===================================================
 
-  const handleConfirmLogout = async () => {
+const handleConfirmLogout = async () => {
     try {
       setLogoutModal(false);
 
-      await AsyncStorage.multiRemove(['accessToken', 'refreshToken']);
+      dispatch(
+        httpRequest({
+          key: API_END_POINTS.userLogout.KEY,
+          endPoint: API_END_POINTS.userLogout.END_POINT,
+          type: API_END_POINTS.userLogout.TYPE,
+        }),
+      );
+      await new Promise(resolve => setTimeout(resolve, 300));
+
+      await AsyncStorage.removeItem('accessToken');
+      await AsyncStorage.removeItem('refreshToken');
 
       dispatch(logOut());
 
-      navigation.reset({
-        index: 0,
+      const parentNav = navigation.getParent();
+      if (parentNav) {
+        parentNav.reset({
+          index: 0,
+          routes: [{ name: 'Login' }],
+        });
+      } else {
+        navigation.replace('Login');
+      }
 
-        routes: [
-          {
-            name: 'Signup',
-          },
-        ],
-      });
     } catch (error) {
       console.log('❌ LOGOUT ERROR:', error);
+      
+      await AsyncStorage.removeItem('accessToken');
+      await AsyncStorage.removeItem('refreshToken');
+      dispatch(logOut());
+      const parentNav = navigation.getParent();
+      if (parentNav) {
+        parentNav.reset({ index: 0, routes: [{ name: 'Login' }] });
+      } else {
+        navigation.replace('Login');
+      }
     }
   };
 
@@ -380,169 +402,174 @@ const UserSidebarScreen = ({ navigation, route }) => {
             SIGN OUT
         ================================================= */}
 
-        <TouchableOpacity
-          activeOpacity={0.8}
-          style={[
-            styles.signoutButton,
+      <TouchableOpacity
+  activeOpacity={0.8}
+  style={[
+    styles.signoutButton,
+    {
+      backgroundColor: isDark
+        ? 'rgba(239,68,68,0.08)'
+        : '#fff5f5',
+      borderColor: isDark
+        ? 'rgba(239,68,68,0.25)'
+        : '#fecaca',
+    },
+  ]}
+  onPress={() => setLogoutModal(true)}
+>
+  <View style={styles.signoutIconBox}>
+    <MaterialIcons
+      name="logout"
+      size={21}
+      color={theme.danger}
+    />
+  </View>
 
-            {
-              backgroundColor: isDark ? 'rgba(239,68,68,0.08)' : '#fff5f5',
-
-              borderColor: isDark ? 'rgba(239,68,68,0.25)' : '#fecaca',
-            },
-          ]}
-          onPress={() => setLogoutModal(true)}
-        >
-          <View style={styles.signoutIconBox}>
-            <MaterialIcons name="logout" size={21} color={theme.danger} />
-          </View>
-
-          <Text
-            style={[
-              styles.signoutText,
-              {
-                color: theme.danger,
-              },
-            ]}
-          >
-            Sign Out
-          </Text>
-        </TouchableOpacity>
+  <Text
+    style={[
+      styles.signoutText,
+      {
+        color: theme.danger,
+      },
+    ]}
+  >
+    Sign Out
+  </Text>
+</TouchableOpacity>
       </View>
 
       {/* =================================================
           LOGOUT MODAL
       ================================================= */}
 
-      <Modal
-        visible={logoutModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setLogoutModal(false)}
+     <Modal
+  visible={logoutModal}
+  transparent
+  animationType="fade"
+  onRequestClose={() => setLogoutModal(false)}
+>
+  <View
+    style={[
+      styles.modalOverlay,
+      {
+        backgroundColor: theme.overlay,
+      },
+    ]}
+  >
+    <View
+      style={[
+        styles.modalBox,
+        {
+          backgroundColor: theme.card,
+          borderColor: theme.border,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.modalHeader,
+          {
+            borderBottomColor: theme.border,
+          },
+        ]}
       >
-        <View
-          style={[
-            styles.modalOverlay,
-            {
-              backgroundColor: theme.overlay,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.modalBox,
-              {
-                backgroundColor: theme.card,
+        <View style={styles.modalTitleRow}>
+          <View style={styles.warningIcon}>
+            <MaterialIcons
+              name="warning"
+              size={20}
+              color="#f59e0b"
+            />
+          </View>
 
-                borderColor: theme.border,
+          <Text
+            style={[
+              styles.modalTitle,
+              {
+                color: theme.text,
               },
             ]}
           >
-            {/* MODAL HEADER */}
+            Confirm Sign Out
+          </Text>
+        </View>
 
-            <View
+        <TouchableOpacity
+          activeOpacity={0.8}
+          style={[
+            styles.modalClose,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+            },
+          ]}
+          onPress={() => setLogoutModal(false)}
+        >
+          <MaterialIcons
+            name="close"
+            size={18}
+            color={theme.textSecondary}
+          />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.modalBody}>
+        <Text
+          style={[
+            styles.modalText,
+            {
+              color: theme.textSecondary,
+            },
+          ]}
+        >
+          Are you sure you want to sign out of your Rankers account?
+        </Text>
+
+        <View
+          style={[
+            styles.modalActions,
+            {
+              borderTopColor: theme.border,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={[
+              styles.cancelButton,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+              },
+            ]}
+            onPress={() => setLogoutModal(false)}
+          >
+            <Text
               style={[
-                styles.modalHeader,
+                styles.cancelText,
                 {
-                  borderBottomColor: theme.border,
+                  color: theme.text,
                 },
               ]}
             >
-              <View style={styles.modalTitleRow}>
-                <View style={styles.warningIcon}>
-                  <MaterialIcons name="warning" size={20} color="#f59e0b" />
-                </View>
+              Cancel
+            </Text>
+          </TouchableOpacity>
 
-                <Text
-                  style={[
-                    styles.modalTitle,
-                    {
-                      color: theme.text,
-                    },
-                  ]}
-                >
-                  Confirm Sign Out
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={[
-                  styles.modalClose,
-                  {
-                    backgroundColor: theme.surface,
-
-                    borderColor: theme.border,
-                  },
-                ]}
-                onPress={() => setLogoutModal(false)}
-              >
-                <MaterialIcons
-                  name="close"
-                  size={18}
-                  color={theme.textSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* MODAL BODY */}
-
-            <View style={styles.modalBody}>
-              <Text
-                style={[
-                  styles.modalText,
-                  {
-                    color: theme.textSecondary,
-                  },
-                ]}
-              >
-                Are you sure you want to sign out of your Rankers account?
-              </Text>
-
-              <View
-                style={[
-                  styles.modalActions,
-                  {
-                    borderTopColor: theme.border,
-                  },
-                ]}
-              >
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={[
-                    styles.cancelButton,
-                    {
-                      backgroundColor: theme.surface,
-
-                      borderColor: theme.border,
-                    },
-                  ]}
-                  onPress={() => setLogoutModal(false)}
-                >
-                  <Text
-                    style={[
-                      styles.cancelText,
-                      {
-                        color: theme.text,
-                      },
-                    ]}
-                  >
-                    Cancel
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={styles.confirmButton}
-                  onPress={handleConfirmLogout}
-                >
-                  <Text style={styles.confirmText}>Yes, Sign Out</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={styles.confirmButton}
+            onPress={handleConfirmLogout}
+          >
+            <Text style={styles.confirmText}>
+              Yes, Sign Out
+            </Text>
+          </TouchableOpacity>
         </View>
-      </Modal>
+      </View>
+    </View>
+  </View>
+</Modal>
     </SafeAreaView>
   );
 };

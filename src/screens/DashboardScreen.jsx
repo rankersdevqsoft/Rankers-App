@@ -36,61 +36,99 @@ const DashboardScreen = ({ navigation }) => {
       >
         {/* Header */}
 
-        <View style={styles.header}>
-          <View>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-              }}
-            >
-              <Text
-                style={[
-                  styles.greeting,
-                  {
-                    color: theme.textSecondary,
-                    marginBottom: 0,
-                  },
-                ]}
-              >
-                Welcome Back
-              </Text>
+       {/* Header */}
+<View style={styles.header}>
+  <View>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+      }}
+    >
+      <Text
+        style={[
+          styles.greeting,
+          {
+            color: theme.textSecondary,
+            marginBottom: 0,
+          },
+        ]}
+      >
+        Welcome Back
+      </Text>
 
-              <MaterialIcons
-                name="waving-hand"
-                size={18}
-                color={theme.primary}
-                style={{
-                  marginLeft: 6,
-                }}
-              />
-            </View>
+      <MaterialIcons
+        name="waving-hand"
+        size={18}
+        color={theme.primary}
+        style={{
+          marginLeft: 6,
+        }}
+      />
+    </View>
 
-            <Text
-              style={[
-                styles.title,
-                {
-                  color: theme.text,
-                },
-              ]}
-            >
-              Rankers
-            </Text>
-          </View>
+    <Text
+      style={[
+        styles.title,
+        {
+          color: theme.text,
+        },
+      ]}
+    >
+      Rankers
+    </Text>
+  </View>
 
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => navigation.navigate('Account')}
-            style={[
-              styles.profileCircle,
-              {
-                backgroundColor: theme.primary,
-              },
-            ]}
-          >
-            <Text style={styles.profileText}>A</Text>
-          </TouchableOpacity>
-        </View>
+  {/* Right Side Actions */}
+  <View style={styles.headerActions}>
+
+    {/* Notification Bell */}
+    <TouchableOpacity
+      activeOpacity={0.7}
+      onPress={() => navigation.navigate('Notifications')}
+      style={[
+        styles.notificationButton,
+        {
+          backgroundColor: theme.card,
+          borderColor: theme.border,
+        },
+      ]}
+    >
+      <MaterialIcons
+        name="notifications-none"
+        size={27}
+        color={theme.text}
+      />
+
+      {/* Notification Badge */}
+      <View
+        style={[
+          styles.notificationBadge,
+          {
+            backgroundColor: theme.primary,
+          },
+        ]}
+      >
+        <Text style={styles.notificationBadgeText}>3</Text>
+      </View>
+    </TouchableOpacity>
+
+    {/* Profile */}
+    <TouchableOpacity
+      activeOpacity={0.7}
+      onPress={() => navigation.navigate('Account')}
+      style={[
+        styles.profileCircle,
+        {
+          backgroundColor: theme.primary,
+        },
+      ]}
+    >
+      <Text style={styles.profileText}>A</Text>
+    </TouchableOpacity>
+
+  </View>
+</View>
 
         {/* Welcome Card */}
 
@@ -155,7 +193,6 @@ const DashboardScreen = ({ navigation }) => {
               styles.statCard,
               {
                 backgroundColor: theme.card,
-
                 borderColor: theme.border,
               },
             ]}
@@ -190,7 +227,6 @@ const DashboardScreen = ({ navigation }) => {
               styles.statCard,
               {
                 backgroundColor: theme.card,
-
                 borderColor: theme.border,
               },
             ]}
@@ -225,7 +261,6 @@ const DashboardScreen = ({ navigation }) => {
               styles.statCard,
               {
                 backgroundColor: theme.card,
-
                 borderColor: theme.border,
               },
             ]}
@@ -276,7 +311,6 @@ const DashboardScreen = ({ navigation }) => {
             styles.actionCard,
             {
               backgroundColor: theme.card,
-
               borderColor: theme.border,
             },
           ]}
@@ -343,7 +377,6 @@ const DashboardScreen = ({ navigation }) => {
             styles.actionCard,
             {
               backgroundColor: theme.card,
-
               borderColor: theme.border,
             },
           ]}
@@ -410,7 +443,6 @@ const DashboardScreen = ({ navigation }) => {
             styles.actionCard,
             {
               backgroundColor: theme.card,
-
               borderColor: theme.border,
             },
           ]}
@@ -454,6 +486,28 @@ const DashboardScreen = ({ navigation }) => {
 
           <MaterialIcons name="arrow-forward" size={22} color={theme.primary} />
         </TouchableOpacity>
+
+        {/* =============================================
+            APP FOOTER (PAYTM STYLE)
+        ============================================= */}
+        
+        <View style={styles.footerContainer}>
+          <Text style={[styles.footerBrand, { color: theme.textSecondary }]}>
+            Rankers
+          </Text>
+          
+          <View style={styles.footerTaglineRow}>
+            <Text style={[styles.footerTagline, { color: theme.textSecondary }]}>
+              India ka apna education system
+            </Text>
+            <Text style={styles.footerFlag}> 🇮🇳</Text>
+          </View>
+          
+          <Text style={[styles.footerVersion, { color: theme.textSecondary }]}>
+            App Version 1.0.0  •  © 2026
+          </Text>
+        </View>
+
       </ScrollView>
     </SafeAreaView>
   );
@@ -498,7 +552,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -553,26 +606,14 @@ const styles = StyleSheet.create({
 
   statCard: {
     flex: 1,
-
     borderRadius: 16,
-
     paddingVertical: 18,
-
     alignItems: 'center',
-
     borderWidth: 1,
-
     shadowColor: '#000',
-
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
-
     shadowRadius: 5,
-
     elevation: 2,
   },
 
@@ -593,43 +634,24 @@ const styles = StyleSheet.create({
 
   actionCard: {
     borderRadius: 16,
-
     padding: 16,
-
     marginBottom: 12,
-
     flexDirection: 'row',
-
     alignItems: 'center',
-
     borderWidth: 1,
-
     shadowColor: '#000',
-
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
-
     shadowRadius: 5,
-
     elevation: 2,
   },
 
   actionIcon: {
     width: 48,
     height: 48,
-
     borderRadius: 14,
-
     justifyContent: 'center',
     alignItems: 'center',
-  },
-
-  actionEmoji: {
-    fontSize: 22,
   },
 
   actionContent: {
@@ -650,6 +672,82 @@ const styles = StyleSheet.create({
   arrow: {
     fontSize: 22,
     fontWeight: '600',
+  },
+
+  headerActions: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 10,
+},
+
+notificationButton: {
+  width: 46,
+  height: 46,
+  borderRadius: 23,
+  justifyContent: 'center',
+  alignItems: 'center',
+  borderWidth: 1,
+  position: 'relative',
+},
+
+notificationBadge: {
+  position: 'absolute',
+  top: 5,
+  right: 5,
+  minWidth: 17,
+  height: 17,
+  borderRadius: 9,
+  justifyContent: 'center',
+  alignItems: 'center',
+  paddingHorizontal: 3,
+},
+
+notificationBadgeText: {
+  color: '#fff',
+  fontSize: 9,
+  fontWeight: '800',
+},
+
+  // ===================================================
+  // FOOTER (PAYTM STYLE)
+  // ===================================================
+
+  footerContainer: {
+    marginTop: 45,
+    marginBottom: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  footerBrand: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 1,
+    marginBottom: 6,
+    opacity: 0.6,
+  },
+
+  footerTaglineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+
+  footerTagline: {
+    fontSize: 13,
+    fontWeight: '600',
+    opacity: 0.7,
+  },
+
+  footerFlag: {
+    fontSize: 14,
+    marginLeft: 4,
+  },
+
+  footerVersion: {
+    fontSize: 11,
+    fontWeight: '500',
+    opacity: 0.4,
   },
 });
 
