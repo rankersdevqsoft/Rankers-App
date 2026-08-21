@@ -3,7 +3,7 @@
 // export const BASE_URL = 'https://devqsoftbe.onrender.com/api÷/'; //LOCAL
 export const BASE_URL = 'http://10.0.2.2:8000/api/';//LOCAL
 
-export const SOCKET_URL = "http://192.168.29.50:8000";
+export const SOCKET_URL = "http://localhost:8000";
 
 export const API_END_POINTS = {
   // ================= USER AUTH =================

@@ -17,6 +17,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const serverCommunicationService =
   new ServerCommunicationService();
 
+// ==========================================
+// ENDPOINT KEYS THAT ARE EXPECTED TO RETURN
+// AUTH TOKENS. The generic token-save check
+// below only runs for these — this avoids
+// noisy/confusing "❌ TOKEN NOT FOUND" logs
+// on every unrelated API call (userGetMe,
+// PYQ fetches, etc.) that never carry a token
+// in their response in the first place.
+// ==========================================
+
+const AUTH_RESPONSE_KEYS = [
+  'userSendSignup',
+  'userVerifyOtp',
+  'adminLogin',
+  // add any other login/OTP/refresh-token
+  // endpoint keys here as needed
+];
+
 const fetchApiData = async payload => {
   const payloadType = payload?.key;
 
@@ -159,69 +177,94 @@ function* httpRequestSaga(action) {
     );
 
     // ==========================================
-    // ACCESS TOKEN
+    // ONLY run the token-save check for endpoints
+    // that are actually expected to return tokens.
+    // This stops unrelated calls (userGetMe, PYQ
+    // fetches, etc.) from logging false
+    // "TOKEN NOT FOUND" noise.
     // ==========================================
 
-    if (result?.data?.accessToken) {
-      console.log(
-        '✅ Saving accessToken...',
-      );
+    const isAuthEndpoint = AUTH_RESPONSE_KEYS.includes(
+      payload?.key,
+    );
 
-      yield call(
-        AsyncStorage.setItem,
-        'accessToken',
-        result.data.accessToken,
-      );
+    if (isAuthEndpoint) {
+      // ==========================================
+      // ACCESS TOKEN
+      // ==========================================
 
-      const savedToken =
+      if (result?.data?.accessToken) {
+        console.log(
+          '✅ Saving accessToken...',
+        );
+
         yield call(
-          AsyncStorage.getItem,
+          AsyncStorage.setItem,
           'accessToken',
+          result.data.accessToken,
         );
 
-      console.log(
-        'TOKEN SAVED IN ASYNC STORAGE:',
-        savedToken
-          ? 'YES'
-          : 'NO',
-      );
-    } else {
-      console.log(
-        '❌ ACCESS TOKEN NOT FOUND',
-      );
-    }
+        const savedToken =
+          yield call(
+            AsyncStorage.getItem,
+            'accessToken',
+          );
 
-    // ==========================================
-    // REFRESH TOKEN
-    // ==========================================
+        console.log(
+          'TOKEN SAVED IN ASYNC STORAGE:',
+          savedToken
+            ? 'YES'
+            : 'NO',
+        );
+      } else {
+        console.log(
+          '❌ ACCESS TOKEN NOT FOUND for',
+          payload?.key,
+        );
+      }
 
-    if (result?.data?.refreshToken) {
-      console.log(
-        '✅ Saving refreshToken...',
-      );
+      // ==========================================
+      // REFRESH TOKEN
+      // ==========================================
 
-      yield call(
-        AsyncStorage.setItem,
-        'refreshToken',
-        result.data.refreshToken,
-      );
+      if (result?.data?.refreshToken) {
+        console.log(
+          '✅ Saving refreshToken...',
+        );
 
-      const savedRefreshToken =
         yield call(
-          AsyncStorage.getItem,
+          AsyncStorage.setItem,
           'refreshToken',
+          result.data.refreshToken,
         );
 
-      console.log(
-        'REFRESH TOKEN SAVED:',
-        savedRefreshToken
-          ? 'YES'
-          : 'NO',
-      );
-    } else {
-      console.log(
-        '❌ REFRESH TOKEN NOT FOUND',
-      );
+        const savedRefreshToken =
+          yield call(
+            AsyncStorage.getItem,
+            'refreshToken',
+          );
+
+        console.log(
+          'REFRESH TOKEN SAVED:',
+          savedRefreshToken
+            ? 'YES'
+            : 'NO',
+        );
+      } else {
+        console.log(
+          '❌ REFRESH TOKEN NOT FOUND for',
+          payload?.key,
+        );
+      }
+
+        // user data
+      if (payload?.key === 'userVerifyOtp') {
+        yield call(
+          AsyncStorage.setItem,
+          'userData',
+          JSON.stringify(result.data),
+        );
+      }
     }
 
     // ==========================================

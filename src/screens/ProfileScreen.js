@@ -12,17 +12,22 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import DateTimePicker from '@react-native-community/datetimepicker';
-
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-
 import { useTheme } from '../context/ThemeContext';
-
 import { useToast } from '../components/GlobalToast';
+
+// --- ADDED IMAGE PICKER ---
+import { launchImageLibrary } from 'react-native-image-picker';
+
+// --- ADDED REDUX & API IMPORTS ---
+import { useDispatch, useSelector } from 'react-redux';
+import { API_END_POINTS } from '../api/ApiEndPonts';
+import { httpRequest } from '../redux/Action';
 
 // =====================================================
 // PROFILE SCREEN
@@ -30,8 +35,16 @@ import { useToast } from '../components/GlobalToast';
 
 const ProfileScreen = ({ navigation }) => {
   const { theme, isDark } = useTheme();
-
   const toast = useToast();
+  const dispatch = useDispatch();
+
+  // ===================================================
+  // REDUX STATE EXTRACTION
+  // ===================================================
+  const userGetMeResponse = useSelector(
+    (state) => state.apiReducer.userGetMe?.response,
+  );
+  const userData = userGetMeResponse?.data || {};
 
   // ===================================================
   // PROFILE
@@ -45,10 +58,71 @@ const ProfileScreen = ({ navigation }) => {
   });
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false); // --- ADDED UPDATING STATE FOR LOADER ---
   const [formData, setFormData] = useState(profile);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
   const modalAnim = React.useRef(new Animated.Value(0)).current;
+
+  // --- ADDED STATE FOR IMAGE UPLOAD ---
+  const [selectedImageFile, setSelectedImageFile] = useState(null);
+
+  // ===================================================
+  // FETCH PROFILE ON MOUNT
+  // ===================================================
+  
+  const getProfile = () => {
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.userGetMe.KEY,
+      }),
+    );
+  };
+
+  useEffect(() => {
+    getProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ===================================================
+  // SYNC REDUX DATA TO LOCAL STATE
+  // ===================================================
+
+  useEffect(() => {
+    if (Object.keys(userData).length > 0) {
+      // Stream Extraction (matching web logic)
+      let formattedStream = 'Not Provided';
+      if (Array.isArray(userData?.stream) && userData.stream[0]) {
+        formattedStream = String(userData.stream[0]).replace(/[\[\]"'\\]/g, '');
+      } else if (typeof userData?.stream === 'string') {
+        formattedStream = userData.stream;
+      }
+
+      // Convert DB Date (YYYY-MM-DD) to UI Format (DD/MM/YYYY)
+      let formattedDob = '';
+      if (userData?.dob) {
+        const ymd = String(userData.dob).split('T')[0];
+        if (ymd.includes('-')) {
+          const [y, m, d] = ymd.split('-');
+          formattedDob = `${d}/${m}/${y}`;
+        }
+      }
+
+      const fetchedProfile = {
+        name: userData?.name || 'User',
+        dob: formattedDob,
+        stream: formattedStream,
+        image: userData?.profileImage || 'https://i.pravatar.cc/300?img=12',
+      };
+
+      setProfile(fetchedProfile);
+      
+      // Update form data only if the user is not actively editing
+      if (!isEditing) {
+        setFormData(fetchedProfile);
+      }
+    }
+  }, [userData, isEditing]);
 
   // ===================================================
   // CHANGE FIELD
@@ -62,51 +136,108 @@ const ProfileScreen = ({ navigation }) => {
   };
 
   // ===================================================
+  // IMAGE PICKER LOGIC
+  // ===================================================
+
+  const handleImagePick = async () => {
+    const options = {
+      mediaType: 'photo',
+      quality: 0.8,
+    };
+
+    launchImageLibrary(options, (response) => {
+      if (response.didCancel) {
+        console.log('User cancelled image picker');
+      } else if (response.errorCode) {
+        toast.error('Image Picker Error: ' + response.errorMessage);
+      } else if (response.assets && response.assets.length > 0) {
+        const asset = response.assets[0];
+        
+        // Update local preview immediately
+        handleChange('image', asset.uri);
+        
+        // Save file info for the API payload
+        setSelectedImageFile({
+          uri: asset.uri,
+          type: asset.type || 'image/jpeg',
+          name: asset.fileName || 'profile_image.jpg',
+        });
+      }
+    });
+  };
+
+  // ===================================================
   // EDIT
   // ===================================================
 
   const handleEdit = () => {
     setFormData(profile);
-
     setIsEditing(true);
   };
 
   // ===================================================
-  // SAVE
+  // SAVE (UPDATED WITH IMAGE UPLOAD API CALL & LOADER)
   // ===================================================
 
   const handleSave = () => {
     if (!formData.name.trim()) {
       toast.warning('Please enter your name.');
-
       return;
     }
 
     if (!formData.dob.trim()) {
       toast.warning('Please enter your date of birth.');
-
       return;
     }
 
     if (!formData.stream.trim()) {
       toast.warning('Please enter your stream.');
-
       return;
     }
 
-    try {
-      setProfile({
-        ...formData,
-      });
+    setIsUpdating(true); // --- START LOADER ---
 
-      setIsEditing(false);
-
-      setShowDatePicker(false);
-
-      toast.success('Profile updated successfully!');
-    } catch (error) {
-      toast.error('Unable to update profile.');
+    // Convert UI Date (DD/MM/YYYY) back to DB Format (YYYY-MM-DD)
+    let apiDob = formData.dob;
+    if (formData.dob.includes('/')) {
+      const [d, m, y] = formData.dob.split('/');
+      apiDob = `${y}-${m}-${d}`;
     }
+
+    // Create FormData for multipart/form-data upload (required for sending files)
+    const payload = new FormData();
+    payload.append('name', formData.name);
+    payload.append('dob', apiDob);
+    
+    // Depending on your backend, you might need to stringify arrays or append multiple times
+    payload.append('stream', JSON.stringify([formData.stream])); 
+
+    // Append image if a new one was selected
+    if (selectedImageFile) {
+      payload.append('profileImage', selectedImageFile);
+    }
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.updateUserProfile?.KEY || 'updateUserProfile',
+        data: payload,
+        // Optional: If your Redux action needs headers explicitly set for FormData:
+        // headers: { 'Content-Type': 'multipart/form-data' },
+        onSuccess: () => {
+          setProfile({ ...formData });
+          setIsEditing(false);
+          setShowDatePicker(false);
+          setSelectedImageFile(null); // Reset image file state after successful upload
+          setIsUpdating(false); // --- STOP LOADER ---
+          toast.success('Profile updated successfully!');
+          getProfile(); // Fetch fresh data from server
+        },
+        onError: () => {
+          setIsUpdating(false); // --- STOP LOADER ---
+          toast.error('Unable to update profile.');
+        },
+      })
+    );
   };
 
   // ===================================================
@@ -115,11 +246,9 @@ const ProfileScreen = ({ navigation }) => {
 
   const handleCancel = () => {
     setFormData(profile);
-
+    setSelectedImageFile(null); // Clear selected image
     setIsEditing(false);
-
     setShowDatePicker(false);
-
     toast.warning('Profile changes cancelled.');
   };
 
@@ -139,7 +268,6 @@ const ProfileScreen = ({ navigation }) => {
       handleCancel();
       return;
     }
-
     setShowDiscardModal(true);
   };
 
@@ -155,9 +283,7 @@ const ProfileScreen = ({ navigation }) => {
 
     if (!hasUnsavedChanges) {
       setShowDatePicker(false);
-
       navigation.goBack();
-
       return;
     }
 
@@ -170,32 +296,15 @@ const ProfileScreen = ({ navigation }) => {
 
   useEffect(() => {
     const backAction = () => {
-      // ---------------------------------------------
-      // DATE PICKER OPEN
-      // ---------------------------------------------
-
       if (showDatePicker) {
         setShowDatePicker(false);
-
         return true;
       }
-
-      // ---------------------------------------------
-      // EDIT MODE
-      // ---------------------------------------------
-
       if (isEditing) {
         handleBackPress();
-
         return true;
       }
-
-      // ---------------------------------------------
-      // NORMAL MODE
-      // ---------------------------------------------
-
       navigation.goBack();
-
       return true;
     };
 
@@ -235,25 +344,18 @@ const ProfileScreen = ({ navigation }) => {
     if (!formData.dob) {
       return new Date(2000, 0, 1);
     }
-
     const parts = formData.dob.split('/');
-
     if (parts.length !== 3) {
       return new Date(2000, 0, 1);
     }
-
     const day = parseInt(parts[0], 10);
-
     const month = parseInt(parts[1], 10) - 1;
-
     const year = parseInt(parts[2], 10);
-
     const date = new Date(year, month, day);
 
     if (Number.isNaN(date.getTime())) {
       return new Date(2000, 0, 1);
     }
-
     return date;
   };
 
@@ -267,18 +369,15 @@ const ProfileScreen = ({ navigation }) => {
     if (event?.type === 'dismissed' || !selectedDate) {
       return;
     }
-
     const day = String(selectedDate.getDate()).padStart(2, '0');
-
     const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-
     const year = selectedDate.getFullYear();
 
     handleChange('dob', `${day}/${month}/${year}`);
   };
 
   // ===================================================
-  // UI
+  // UI (UNTOUCHED)
   // ===================================================
 
   return (
@@ -372,7 +471,6 @@ const ProfileScreen = ({ navigation }) => {
             styles.profileCard,
             {
               backgroundColor: theme.card,
-
               borderColor: theme.border,
             },
           ]}
@@ -390,14 +488,15 @@ const ProfileScreen = ({ navigation }) => {
               ]}
             />
 
+            {/* --- ADDED onPress HERE --- */}
             {isEditing && (
               <TouchableOpacity
                 activeOpacity={0.8}
+                onPress={handleImagePick}
                 style={[
                   styles.cameraButton,
                   {
                     backgroundColor: theme.primary,
-
                     borderColor: theme.card,
                   },
                 ]}
@@ -439,7 +538,6 @@ const ProfileScreen = ({ navigation }) => {
             styles.section,
             {
               backgroundColor: theme.card,
-
               borderColor: theme.border,
             },
           ]}
@@ -476,7 +574,6 @@ const ProfileScreen = ({ navigation }) => {
                 styles.inputWrapper,
                 {
                   backgroundColor: isEditing ? theme.input : theme.surface,
-
                   borderColor: theme.border,
                 },
               ]}
@@ -489,7 +586,7 @@ const ProfileScreen = ({ navigation }) => {
 
               <TextInput
                 value={formData.name}
-                editable={isEditing}
+                editable={isEditing && !isUpdating}
                 onChangeText={value => handleChange('name', value)}
                 placeholder="Enter your name"
                 placeholderTextColor={theme.textMuted}
@@ -521,13 +618,12 @@ const ProfileScreen = ({ navigation }) => {
 
             <TouchableOpacity
               activeOpacity={isEditing ? 0.7 : 1}
-              disabled={!isEditing}
+              disabled={!isEditing || isUpdating}
               onPress={() => setShowDatePicker(true)}
               style={[
                 styles.inputWrapper,
                 {
                   backgroundColor: isEditing ? theme.input : theme.surface,
-
                   borderColor: theme.border,
                 },
               ]}
@@ -611,7 +707,6 @@ const ProfileScreen = ({ navigation }) => {
                 styles.inputWrapper,
                 {
                   backgroundColor: isEditing ? theme.input : theme.surface,
-
                   borderColor: theme.border,
                 },
               ]}
@@ -624,7 +719,7 @@ const ProfileScreen = ({ navigation }) => {
 
               <TextInput
                 value={formData.stream}
-                editable={isEditing}
+                editable={isEditing && !isUpdating}
                 onChangeText={value => handleChange('stream', value)}
                 placeholder="Enter your stream"
                 placeholderTextColor={theme.textMuted}
@@ -648,11 +743,11 @@ const ProfileScreen = ({ navigation }) => {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={confirmCancelEdit}
+              disabled={isUpdating}
               style={[
                 styles.cancelButton,
                 {
                   backgroundColor: theme.card,
-
                   borderColor: theme.border,
                 },
               ]}
@@ -672,6 +767,7 @@ const ProfileScreen = ({ navigation }) => {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={handleSave}
+              disabled={isUpdating}
               style={[
                 styles.saveButton,
                 {
@@ -679,7 +775,12 @@ const ProfileScreen = ({ navigation }) => {
                 },
               ]}
             >
-              <Text style={styles.saveButtonText}>Save Profile</Text>
+              {/* --- ADDED CONDITION FOR LOADER --- */}
+              {isUpdating ? (
+                <NEETLoader />
+              ) : (
+                <Text style={styles.saveButtonText}>Save Profile</Text>
+              )}
             </TouchableOpacity>
           </View>
         )}
@@ -694,7 +795,6 @@ const ProfileScreen = ({ navigation }) => {
               styles.infoCard,
               {
                 backgroundColor: theme.successLight,
-
                 borderColor: isDark ? '#065f46' : '#a7f3d0',
               },
             ]}
@@ -758,14 +858,10 @@ const ProfileScreen = ({ navigation }) => {
           <Animated.View
             style={[
               styles.modalCard,
-
               {
                 backgroundColor: theme.card,
-
                 borderColor: theme.border,
-
                 opacity: modalAnim,
-
                 transform: [
                   {
                     scale: modalAnim.interpolate({
@@ -773,7 +869,6 @@ const ProfileScreen = ({ navigation }) => {
                       outputRange: [0.88, 1],
                     }),
                   },
-
                   {
                     translateY: modalAnim.interpolate({
                       inputRange: [0, 1],
@@ -791,7 +886,6 @@ const ProfileScreen = ({ navigation }) => {
             <View
               style={[
                 styles.modalIcon,
-
                 {
                   backgroundColor: isDark ? 'rgba(245,158,11,0.14)' : '#fffbeb',
                 },
@@ -839,10 +933,8 @@ const ProfileScreen = ({ navigation }) => {
             <View
               style={[
                 styles.modalInfo,
-
                 {
                   backgroundColor: isDark ? 'rgba(14,165,233,0.10)' : '#f0f9ff',
-
                   borderColor: isDark ? '#075985' : '#bae6fd',
                 },
               ]}
@@ -877,10 +969,8 @@ const ProfileScreen = ({ navigation }) => {
                 onPress={() => setShowDiscardModal(false)}
                 style={[
                   styles.keepEditingButton,
-
                   {
                     backgroundColor: theme.primaryLight,
-
                     borderColor: theme.primary,
                   },
                 ]}
@@ -905,7 +995,6 @@ const ProfileScreen = ({ navigation }) => {
                 activeOpacity={0.8}
                 onPress={() => {
                   setShowDiscardModal(false);
-
                   handleCancel();
                 }}
                 style={[
@@ -932,7 +1021,7 @@ const ProfileScreen = ({ navigation }) => {
 };
 
 // =====================================================
-// STYLES
+// STYLES (UNTOUCHED)
 // =====================================================
 
 const styles = StyleSheet.create({

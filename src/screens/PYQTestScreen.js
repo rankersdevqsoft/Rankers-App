@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -7,261 +7,243 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useDispatch } from 'react-redux';
 
-// =====================================================
-// DUMMY QUESTIONS
-// =====================================================
-
-const ALL_DUMMY_QUESTIONS = [
-  {
-    id: '1',
-    year: '2024',
-    topic: 'Anatomy',
-    question: 'Which bone is the longest bone in the human body?',
-    options: ['Femur', 'Tibia', 'Humerus', 'Radius'],
-    correctAnswer: 'Femur',
-    explanation:
-      'The femur is the longest and strongest bone in the human body.',
-  },
-
-  {
-    id: '2',
-    year: '2024',
-    topic: 'Physiology',
-    question: 'What is the normal resting heart rate in an adult?',
-    options: [
-      '20–40 beats/min',
-      '60–100 beats/min',
-      '120–150 beats/min',
-      '150–180 beats/min',
-    ],
-    correctAnswer: '60–100 beats/min',
-    explanation:
-      'The normal resting heart rate for most adults is approximately 60–100 beats per minute.',
-  },
-
-  {
-    id: '3',
-    year: '2024',
-    topic: 'Biochemistry',
-    question: 'Which molecule is known as the energy currency of the cell?',
-    options: ['DNA', 'RNA', 'ATP', 'Glucose'],
-    correctAnswer: 'ATP',
-    explanation:
-      'ATP, or adenosine triphosphate, is the primary energy currency of cells.',
-  },
-
-  {
-    id: '4',
-    year: '2024',
-    topic: 'Pathology',
-    question: 'Which cell is primarily responsible for antibody production?',
-    options: ['T lymphocyte', 'B lymphocyte', 'Neutrophil', 'Macrophage'],
-    correctAnswer: 'B lymphocyte',
-    explanation:
-      'B lymphocytes differentiate into plasma cells which produce antibodies.',
-  },
-
-  {
-    id: '5',
-    year: '2024',
-    topic: 'Pharmacology',
-    question: 'Which drug class is commonly used to reduce fever?',
-    options: ['Antipyretics', 'Antibiotics', 'Anticoagulants', 'Antacids'],
-    correctAnswer: 'Antipyretics',
-    explanation:
-      'Antipyretic medicines are used to reduce elevated body temperature or fever.',
-  },
-
-  {
-    id: '6',
-    year: '2024',
-    topic: 'Anatomy',
-    question: 'How many chambers are present in the human heart?',
-    options: ['2', '3', '4', '5'],
-    correctAnswer: '4',
-    explanation:
-      'The human heart has four chambers: two atria and two ventricles.',
-  },
-
-  {
-    id: '7',
-    year: '2024',
-    topic: 'Physiology',
-    question: 'Which organ primarily filters blood and produces urine?',
-    options: ['Liver', 'Heart', 'Kidney', 'Lung'],
-    correctAnswer: 'Kidney',
-    explanation:
-      'The kidneys filter blood and remove waste products through urine formation.',
-  },
-
-  {
-    id: '8',
-    year: '2024',
-    topic: 'Biochemistry',
-    question: 'Which vitamin is also known as ascorbic acid?',
-    options: ['Vitamin A', 'Vitamin B12', 'Vitamin C', 'Vitamin D'],
-    correctAnswer: 'Vitamin C',
-    explanation: 'Vitamin C is chemically known as ascorbic acid.',
-  },
-
-  {
-    id: '9',
-    year: '2024',
-    topic: 'Pathology',
-    question: 'Which blood cells are mainly involved in immunity?',
-    options: ['RBCs', 'WBCs', 'Platelets', 'Reticulocytes'],
-    correctAnswer: 'WBCs',
-    explanation:
-      'White blood cells play a major role in protecting the body against infections.',
-  },
-
-  {
-    id: '10',
-    year: '2024',
-    topic: 'Pharmacology',
-    question: 'Which route of administration is directly into a vein?',
-    options: ['Oral', 'Intramuscular', 'Intravenous', 'Subcutaneous'],
-    correctAnswer: 'Intravenous',
-    explanation:
-      'Intravenous administration delivers medication directly into a vein.',
-  },
-];
-
-// =====================================================
-// SCREEN
-// =====================================================
+import { API_END_POINTS } from '../api/ApiEndPonts';
+import { httpRequest } from '../redux/Action';
+import { useToast } from '../components/GlobalToast';
+import { decryptPYQPayload } from '../utils/DecryptPYQ';
+import { useTheme } from '../context/ThemeContext'; // Added ThemeContext
+import NEETLoader from '../components/NEETLoader';
 
 const PYQTestScreen = ({ route, navigation }) => {
-  const { type = 'year', value = '2024' } = route?.params || {};
+  // `type` is 'year' | 'topic', `value` is the selected year or topic
+  const { type = 'year', value = '' } = route?.params || {};
 
-  // ===================================================
-  // FILTER DUMMY QUESTIONS
-  // ===================================================
+  const isTopicMode = type === 'topic';
+  const year = isTopicMode ? undefined : value;
+  const topic = isTopicMode ? value : undefined;
 
-  const questions = useMemo(() => {
-    // Abhi demo ke liye same 10 questions
-    // har year/topic par show kar rahe hain.
+  const dispatch = useDispatch();
+  const toast = useToast();
 
-    return ALL_DUMMY_QUESTIONS;
-  }, [type, value]);
+  // --- Theme initialization ---
+  const { theme } = useTheme();
+  const isDark = theme?.mode === 'dark';
+  const styles = createStyles(isDark);
 
-  // ===================================================
-  // STATES
-  // ===================================================
+  // --- Fetch / question states ---
+  const [loading, setLoading] = useState(true);
+  const [questions, setQuestions] = useState([]);
 
+  // --- Quiz states ---
   const [currentIndex, setCurrentIndex] = useState(0);
-
   const [answers, setAnswers] = useState({});
-
   const [showResult, setShowResult] = useState(false);
 
-  const scrollRef = useRef(null);
+  // --- Submit states ---
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [serverResultData, setServerResultData] = useState(null);
+
+  const testStartTimeRef = useRef(null);
+  const paletteScrollRef = useRef(null);
+  const dotLayoutsRef = useRef({});
+
+  const handleDotLayout = (index) => (e) => {
+    const { x } = e.nativeEvent.layout;
+    dotLayoutsRef.current[index] = x;
+  };
+
+  useEffect(() => {
+    const x = dotLayoutsRef.current[currentIndex];
+    if (typeof x === 'number' && paletteScrollRef.current) {
+      const scrollX = Math.max(x - 60, 0);
+      paletteScrollRef.current.scrollTo({ x: scrollX, animated: true });
+    }
+  }, [currentIndex]);
+
+  useEffect(() => {
+    setQuestions([]);
+    setCurrentIndex(0);
+    setAnswers({});
+    setShowResult(false);
+    setSubmitAttempted(false);
+    setIsSubmitting(false);
+    setSubmitError(false);
+    setServerResultData(null);
+    testStartTimeRef.current = Date.now();
+    setLoading(true);
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getUserAllPYQ.KEY,
+        params: { year, topic },
+        onSuccess: async (res) => {
+          let rawData = [];
+
+          if (res?.data?.payload && res?.data?.iv && res?.data?.tag) {
+            try {
+              rawData = await decryptPYQPayload(res.data);
+            } catch (err) {
+              console.log('❌ PYQ DECRYPT ERROR (full):', err);
+              toast.error('Unable to decrypt questions. Please try again.');
+              setLoading(false);
+              return;
+            }
+          } else if (Array.isArray(res?.data)) {
+            rawData = res.data;
+          }
+
+          const filteredData = rawData.filter((item) => {
+            if (topic) {
+              return (
+                String(item.topic || '').trim().toLowerCase() ===
+                String(topic).trim().toLowerCase()
+              );
+            }
+            if (year) {
+              return String(item.year || '').trim() === String(year).trim();
+            }
+            return true;
+          });
+
+          const dynamicQuestions = filteredData.map((item) => ({
+            id: item._id,
+            year: item.year || year,
+            topic: item.topic || topic,
+            question: item.question,
+            options: Array.isArray(item.options)
+              ? item.options.map((opt) =>
+                  typeof opt === 'string'
+                    ? opt.replace(/[[\]"'\\]/g, '')
+                    : opt,
+                )
+              : [],
+            correctAnswer: item.correctAnswer,
+            explanation: item.explanation || 'No explanation provided.',
+            explanationImage: item.explanationImage || '',
+          }));
+
+          setQuestions(dynamicQuestions);
+          setLoading(false);
+        },
+        onError: (err) => {
+          toast.error('Failed to load questions. Please try again later.');
+          setLoading(false);
+        },
+      }),
+    );
+  }, [year, topic]);
 
   const currentQuestion = questions[currentIndex];
-
   const userSelection = answers[currentIndex];
 
-  // ===================================================
-  // SELECT OPTION
-  // ===================================================
-
-  const handleSelection = option => {
-    if (userSelection) {
-      return;
-    }
-
-    setAnswers(prev => ({
-      ...prev,
-      [currentIndex]: option,
-    }));
+  const handleSelection = (selectedOpt) => {
+    if (userSelection) return;
+    setAnswers((prev) => ({ ...prev, [currentIndex]: selectedOpt }));
   };
-
-  // ===================================================
-  // GO TO QUESTION
-  // ===================================================
-
-  const goToQuestion = index => {
-    setCurrentIndex(index);
-
-    scrollRef.current?.scrollTo({
-      y: 0,
-      animated: true,
-    });
-  };
-
-  // ===================================================
-  // NEXT
-  // ===================================================
 
   const handleNext = () => {
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex(currentIndex + 1);
-
-      scrollRef.current?.scrollTo({
-        y: 0,
-        animated: true,
-      });
-    }
+    if (currentIndex < questions.length - 1) setCurrentIndex(currentIndex + 1);
   };
-
-  // ===================================================
-  // PREVIOUS
-  // ===================================================
 
   const handlePrevious = () => {
-    if (currentIndex > 0) {
-      setCurrentIndex(currentIndex - 1);
-
-      scrollRef.current?.scrollTo({
-        y: 0,
-        animated: true,
-      });
-    }
+    if (currentIndex > 0) setCurrentIndex(currentIndex - 1);
   };
 
-  // ===================================================
-  // SCORE
-  // ===================================================
+  const goToQuestion = (index) => setCurrentIndex(index);
 
   const calculateScore = () => {
     let right = 0;
     let wrong = 0;
 
-    questions.forEach((question, index) => {
-      if (answers[index]) {
-        if (answers[index] === question.correctAnswer) {
-          right++;
-        } else {
-          wrong++;
-        }
+    questions.forEach((q, i) => {
+      if (answers[i]) {
+        if (answers[i] === q.correctAnswer) right++;
+        else wrong++;
       }
     });
 
     return {
       right,
       wrong,
-      attempted: Object.keys(answers).length,
       total: questions.length,
-      score: right * 2,
+      attempted: Object.keys(answers).length,
+      neetScore: right * 2,
       maxScore: questions.length * 2,
     };
   };
 
-  // ===================================================
-  // SUBMIT
-  // ===================================================
+  const handleSubmitTest = () => {
+    const answersPayload = questions.map((q, i) => ({
+      questionId: q.id,
+      selectedOption: answers[i] || null,
+    }));
 
-  const handleSubmit = () => {
+    const timeTakenSeconds = testStartTimeRef.current
+      ? Math.round((Date.now() - testStartTimeRef.current) / 1000)
+      : undefined;
+
+    setSubmitAttempted(true);
+    setIsSubmitting(true);
+    setSubmitError(false);
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.submitPyqResult.KEY,
+        data: {
+          answers: answersPayload,
+          year: year || undefined,
+          topic: topic || undefined,
+          timeTakenSeconds,
+        },
+        onSuccess: (res) => {
+          setServerResultData(res?.data || null);
+          setIsSubmitting(false);
+        },
+        onError: (err) => {
+          setSubmitError(true);
+          setIsSubmitting(false);
+        },
+      }),
+    );
+
     setShowResult(true);
   };
 
-  // ===================================================
-  // RESULT SCREEN
-  // ===================================================
+  const progress =
+    questions.length > 0 ? ((currentIndex + 1) / questions.length) * 100 : 0;
+
+  const displayTitle = isTopicMode ? value : `NEET ${year}`;
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.centerFill}>
+          <NEETLoader/>
+          <Text style={styles.loadingText}>
+            Filtering {displayTitle} Questions...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (showResult) {
-    const score = calculateScore();
+    const localScore = calculateScore();
+    const usingServerData = !!serverResultData;
+
+    const totalQuestions = serverResultData?.totalQuestions ?? localScore.total;
+    const correctCount = serverResultData?.correctCount ?? localScore.right;
+    const wrongCount = serverResultData?.wrongCount ?? localScore.wrong;
+    const unattemptedCount =
+      serverResultData?.unattemptedCount ??
+      localScore.total - localScore.attempted;
+    const displayScore = serverResultData?.score ?? localScore.neetScore;
+    const displayMaxScore = serverResultData?.maxScore ?? localScore.maxScore;
+    const attemptedCount = totalQuestions - unattemptedCount;
 
     return (
       <SafeAreaView style={styles.container}>
@@ -270,37 +252,35 @@ const PYQTestScreen = ({ route, navigation }) => {
             <Text style={styles.resultTitle}>Analysis Matrix 🏆</Text>
 
             <Text style={styles.resultSubtitle}>
-              NEET Evaluation Dashboard — {value}
+              NEET Evaluation Dashboard — Session {displayTitle}
+              {isSubmitting && ' · Saving...'}
+              {submitAttempted && !isSubmitting && usingServerData && ' · Saved ✓'}
+              {submitAttempted && !isSubmitting && submitError && ' · Save failed'}
             </Text>
 
             <View style={styles.scoreBox}>
               <Text style={styles.scoreLabel}>NET OBTAINED SCORE</Text>
-
               <Text style={styles.score}>
-                {score.score}
-
-                <Text style={styles.maxScore}> / {score.maxScore}</Text>
+                {displayScore}
+                <Text style={styles.maxScore}> / {displayMaxScore}</Text>
               </Text>
             </View>
 
             <View style={styles.metricsRow}>
               <View style={[styles.metricCard, styles.correctCard]}>
                 <Text style={styles.metricLabel}>CORRECT</Text>
-
-                <Text style={styles.correctText}>+{score.right}</Text>
+                <Text style={styles.correctText}>+{correctCount}</Text>
               </View>
 
               <View style={[styles.metricCard, styles.wrongCard]}>
                 <Text style={styles.metricLabel}>INCORRECT</Text>
-
-                <Text style={styles.wrongText}>-{score.wrong}</Text>
+                <Text style={styles.wrongText}>-{wrongCount}</Text>
               </View>
 
               <View style={[styles.metricCard, styles.attemptedCard]}>
                 <Text style={styles.metricLabel}>ATTEMPTED</Text>
-
                 <Text style={styles.attemptedText}>
-                  {score.attempted} / {score.total}
+                  {attemptedCount} / {totalQuestions}
                 </Text>
               </View>
             </View>
@@ -310,10 +290,10 @@ const PYQTestScreen = ({ route, navigation }) => {
                 style={styles.primaryButton}
                 onPress={() => {
                   setShowResult(false);
-
                   setCurrentIndex(0);
-
                   setAnswers({});
+                  setServerResultData(null);
+                  testStartTimeRef.current = Date.now();
                 }}
               >
                 <Text style={styles.primaryButtonText}>Try Again</Text>
@@ -332,42 +312,43 @@ const PYQTestScreen = ({ route, navigation }) => {
     );
   }
 
-  // ===================================================
-  // MAIN QUIZ UI
-  // ===================================================
-
-  const progress =
-    questions.length > 0 ? ((currentIndex + 1) / questions.length) * 100 : 0;
+  if (questions.length === 0) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.centerFill}>
+          <Text style={styles.loadingText}>
+            No questions found for {displayTitle}.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* =================================================
-          HEADER
-      ================================================= */}
-
       <View style={styles.navbar}>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={styles.backButtonText}>←</Text>
+        </TouchableOpacity>
+
         <View style={styles.brandSection}>
           <View style={styles.logo}>
             <Text style={styles.logoText}>
-              {type === 'topic' ? '📚' : value.slice(-2)}
+              {isTopicMode ? '📚' : value.slice(-2)}
             </Text>
           </View>
-
           <Text numberOfLines={1} style={styles.brandText}>
-            {type === 'topic' ? value : `NEET ${value}`}
+            {displayTitle}
           </Text>
         </View>
 
         <View style={styles.progressContainer}>
           <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${progress}%`,
-                },
-              ]}
-            />
+            <View style={[styles.progressFill, { width: `${progress}%` }]} />
           </View>
         </View>
 
@@ -378,51 +359,40 @@ const PYQTestScreen = ({ route, navigation }) => {
         </View>
       </View>
 
-      {/* =================================================
-          MAIN CONTENT
-      ================================================= */}
-
       <ScrollView
-        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {/* =================================================
-            QUESTION PALETTE
-        ================================================= */}
-
         <View style={styles.paletteCard}>
           <View style={styles.paletteHeader}>
             <Text style={styles.paletteTitle}>🎯 Question Palette</Text>
-
             <View style={styles.legend}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, styles.activeDot]} />
-
                 <Text style={styles.legendText}>Active</Text>
               </View>
-
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, styles.correctDot]} />
-
                 <Text style={styles.legendText}>Right</Text>
               </View>
-
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, styles.wrongDot]} />
-
                 <Text style={styles.legendText}>Wrong</Text>
               </View>
             </View>
           </View>
 
           <ScrollView
+            ref={paletteScrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.paletteScroll}
           >
             {questions.map((question, index) => {
               let dotStyle = [styles.paletteDot];
+              let numberStyle = [styles.paletteNumber];
+              const isActiveOrAnswered =
+                index === currentIndex || !!answers[index];
 
               if (index === currentIndex) {
                 dotStyle.push(styles.currentDot);
@@ -436,50 +406,40 @@ const PYQTestScreen = ({ route, navigation }) => {
                 }
               }
 
+              if (isActiveOrAnswered) {
+                numberStyle.push(styles.paletteNumberActive);
+              }
+
               return (
                 <TouchableOpacity
-                  key={question.id}
+                  key={question.id ?? index}
                   style={dotStyle}
                   onPress={() => goToQuestion(index)}
+                  onLayout={handleDotLayout(index)}
                 >
-                  <Text style={styles.paletteNumber}>{index + 1}</Text>
+                  <Text style={numberStyle}>{index + 1}</Text>
                 </TouchableOpacity>
               );
             })}
           </ScrollView>
         </View>
 
-        {/* =================================================
-            QUESTION CARD
-        ================================================= */}
-
         <View style={styles.questionCard}>
           <View style={styles.questionHeader}>
             <Text style={styles.questionNumber}>#{currentIndex + 1}</Text>
-
             <Text style={styles.questionText}>{currentQuestion?.question}</Text>
           </View>
 
-          {/* =================================================
-              OPTIONS
-          ================================================= */}
-
           <View style={styles.optionsContainer}>
-            {currentQuestion?.options.map((option, index) => {
+            {currentQuestion?.options?.map((option, index) => {
               const isCorrect = option === currentQuestion.correctAnswer;
-
               const isUserChoice = userSelection === option;
 
               let optionStyle = [styles.optionButton];
-
               if (userSelection) {
-                if (isCorrect) {
-                  optionStyle.push(styles.optionCorrect);
-                } else if (isUserChoice) {
-                  optionStyle.push(styles.optionWrong);
-                } else {
-                  optionStyle.push(styles.optionDisabled);
-                }
+                if (isCorrect) optionStyle.push(styles.optionCorrect);
+                else if (isUserChoice) optionStyle.push(styles.optionWrong);
+                else optionStyle.push(styles.optionDisabled);
               }
 
               return (
@@ -494,13 +454,10 @@ const PYQTestScreen = ({ route, navigation }) => {
                       {String.fromCharCode(65 + index)}
                     </Text>
                   </View>
-
                   <Text
                     style={[
                       styles.optionText,
-
                       userSelection && isCorrect && styles.whiteText,
-
                       userSelection &&
                         isUserChoice &&
                         !isCorrect &&
@@ -515,16 +472,11 @@ const PYQTestScreen = ({ route, navigation }) => {
           </View>
         </View>
 
-        {/* =================================================
-            EXPLANATION
-        ================================================= */}
-
         {userSelection && (
           <View style={styles.explanationCard}>
             <Text style={styles.explanationTitle}>
               💡 Detailed Solution Matrix
             </Text>
-
             <Text style={styles.explanationText}>
               {currentQuestion?.explanation}
             </Text>
@@ -532,26 +484,24 @@ const PYQTestScreen = ({ route, navigation }) => {
         )}
       </ScrollView>
 
-      {/* =================================================
-          FOOTER
-      ================================================= */}
-
       <View style={styles.footer}>
         <TouchableOpacity
           disabled={currentIndex === 0}
-          style={[
-            styles.footerButton,
-
-            currentIndex === 0 && styles.disabledButton,
-          ]}
+          style={[styles.footerButton, currentIndex === 0 && styles.disabledButton]}
           onPress={handlePrevious}
         >
           <Text style={styles.footerButtonText}>← Prev</Text>
         </TouchableOpacity>
 
         {currentIndex === questions.length - 1 ? (
-          <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
-            <Text style={styles.submitText}>Submit Evaluation</Text>
+          <TouchableOpacity
+            style={[styles.submitButton, isSubmitting && styles.disabledButton]}
+            onPress={handleSubmitTest}
+            disabled={isSubmitting}
+          >
+            <Text style={styles.submitText}>
+              {isSubmitting ? 'Submitting...' : 'Submit Evaluation'}
+            </Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity style={styles.footerButton} onPress={handleNext}>
@@ -563,28 +513,51 @@ const PYQTestScreen = ({ route, navigation }) => {
   );
 };
 
-// =====================================================
-// STYLES
-// =====================================================
-
-const styles = StyleSheet.create({
+const createStyles = (isDark) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: isDark ? '#0f172a' : '#f8fafc',
   },
 
-  // ===================================================
-  // NAVBAR
-  // ===================================================
+  centerFill: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+
+  loadingText: {
+    marginTop: 10,
+    color: isDark ? '#94a3b8' : '#64748b',
+    fontSize: 15,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
 
   navbar: {
     minHeight: 64,
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: isDark ? '#334155' : '#e2e8f0',
+  },
+
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: isDark ? '#334155' : '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+
+  backButtonText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: isDark ? '#f8fafc' : '#0f172a',
   },
 
   brandSection: {
@@ -613,7 +586,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: isDark ? '#f8fafc' : '#0f172a',
   },
 
   progressContainer: {
@@ -623,7 +596,7 @@ const styles = StyleSheet.create({
 
   progressTrack: {
     height: 6,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: isDark ? '#334155' : '#e2e8f0',
     borderRadius: 10,
     overflow: 'hidden',
   },
@@ -634,7 +607,7 @@ const styles = StyleSheet.create({
   },
 
   counterBadge: {
-    backgroundColor: 'rgba(99,102,241,0.1)',
+    backgroundColor: isDark ? 'rgba(99,102,241,0.15)' : 'rgba(99,102,241,0.1)',
     borderWidth: 1,
     borderColor: 'rgba(99,102,241,0.2)',
     paddingHorizontal: 10,
@@ -648,23 +621,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // ===================================================
-  // CONTENT
-  // ===================================================
-
   content: {
     padding: 14,
     paddingBottom: 110,
   },
 
-  // ===================================================
-  // PALETTE
-  // ===================================================
-
   paletteCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
     borderRadius: 16,
     padding: 14,
     marginBottom: 14,
@@ -680,7 +645,7 @@ const styles = StyleSheet.create({
   paletteTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
   },
 
   legend: {
@@ -714,7 +679,7 @@ const styles = StyleSheet.create({
 
   legendText: {
     fontSize: 9,
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
   },
 
   paletteScroll: {
@@ -725,9 +690,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 8,
-    backgroundColor: '#f8fafc',
+    backgroundColor: isDark ? '#0f172a' : '#f8fafc',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -751,17 +716,17 @@ const styles = StyleSheet.create({
   paletteNumber: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
   },
 
-  // ===================================================
-  // QUESTION
-  // ===================================================
+  paletteNumberActive: {
+    color: '#ffffff',
+  },
 
   questionCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
     borderRadius: 16,
     padding: 20,
     marginBottom: 12,
@@ -786,12 +751,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     lineHeight: 25,
-    color: '#0f172a',
+    color: isDark ? '#f8fafc' : '#0f172a',
   },
-
-  // ===================================================
-  // OPTIONS
-  // ===================================================
 
   optionsContainer: {
     gap: 10,
@@ -804,16 +765,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
   },
 
   optionBullet: {
     width: 28,
     height: 28,
     borderRadius: 7,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: isDark ? '#334155' : '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -822,13 +783,13 @@ const styles = StyleSheet.create({
   optionBulletText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
   },
 
   optionText: {
     flex: 1,
     fontSize: 14,
-    color: '#0f172a',
+    color: isDark ? '#f8fafc' : '#0f172a',
     lineHeight: 20,
   },
 
@@ -850,12 +811,8 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
 
-  // ===================================================
-  // EXPLANATION
-  // ===================================================
-
   explanationCard: {
-    backgroundColor: 'rgba(168,85,247,0.06)',
+    backgroundColor: isDark ? 'rgba(168,85,247,0.1)' : 'rgba(168,85,247,0.06)',
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: 'rgba(168,85,247,0.3)',
@@ -874,12 +831,8 @@ const styles = StyleSheet.create({
   explanationText: {
     fontSize: 14,
     lineHeight: 22,
-    color: '#64748b',
+    color: isDark ? '#cbd5e1' : '#64748b',
   },
-
-  // ===================================================
-  // FOOTER
-  // ===================================================
 
   footer: {
     position: 'absolute',
@@ -888,9 +841,9 @@ const styles = StyleSheet.create({
     right: 12,
     minHeight: 56,
     borderRadius: 30,
-    backgroundColor: '#ffffff',
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -907,11 +860,11 @@ const styles = StyleSheet.create({
   footerButtonText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
   },
 
   disabledButton: {
-    opacity: 0.25,
+    opacity: 0.5,
   },
 
   submitButton: {
@@ -927,10 +880,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // ===================================================
-  // RESULT
-  // ===================================================
-
   resultScroll: {
     flexGrow: 1,
     justifyContent: 'center',
@@ -938,30 +887,30 @@ const styles = StyleSheet.create({
   },
 
   resultCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: isDark ? '#1e293b' : '#ffffff',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
     padding: 24,
   },
 
   resultTitle: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#0f172a',
+    color: isDark ? '#f8fafc' : '#0f172a',
     textAlign: 'center',
   },
 
   resultSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
     textAlign: 'center',
     marginTop: 6,
     marginBottom: 24,
   },
 
   scoreBox: {
-    backgroundColor: 'rgba(99,102,241,0.05)',
+    backgroundColor: isDark ? 'rgba(99,102,241,0.1)' : 'rgba(99,102,241,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(99,102,241,0.2)',
     borderRadius: 16,
@@ -980,13 +929,13 @@ const styles = StyleSheet.create({
   score: {
     fontSize: 38,
     fontWeight: '900',
-    color: '#0f172a',
+    color: isDark ? '#f8fafc' : '#0f172a',
     marginTop: 5,
   },
 
   maxScore: {
     fontSize: 18,
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
     fontWeight: '600',
   },
 
@@ -1022,7 +971,7 @@ const styles = StyleSheet.create({
   metricLabel: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#64748b',
+    color: isDark ? '#94a3b8' : '#64748b',
     marginBottom: 4,
   },
 
@@ -1062,16 +1011,16 @@ const styles = StyleSheet.create({
   },
 
   secondaryButton: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: isDark ? '#0f172a' : '#f8fafc',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: isDark ? '#334155' : '#e2e8f0',
     paddingVertical: 13,
     borderRadius: 12,
     alignItems: 'center',
   },
 
   secondaryButtonText: {
-    color: '#0f172a',
+    color: isDark ? '#f8fafc' : '#0f172a',
     fontSize: 14,
     fontWeight: '700',
   },

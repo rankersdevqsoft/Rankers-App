@@ -1,98 +1,27 @@
-const KEY_HEX =
-  '00f468882c881c6ff033f22177c9155414a0b785e5d227d0797e594f4aa64669';
+import { gcm } from '@noble/ciphers/aes';
+import { hexToBytes } from '@noble/ciphers/utils';
 
-console.log(
-  '🔑 KEY LOADED:',
-  KEY_HEX,
-  'LENGTH:',
-  KEY_HEX?.length,
-);
+const KEY_HEX = '00f468882c881c6ff033f22177c9155414a0b785e5d227d0797e594f4aa64669';
 
-async function getKey() {
-  if (!KEY_HEX) {
-    throw new Error('PYQ decryption key is missing');
-  }
-
-  if (KEY_HEX.length !== 64) {
-    throw new Error(
-      `Invalid PYQ key length: ${KEY_HEX.length}. Expected 64 hex characters.`,
-    );
-  }
-
-  const rawKey = Uint8Array.from(
-    KEY_HEX.match(/.{2}/g).map(b =>
-      parseInt(b, 16),
-    ),
-  );
-
-  return crypto.subtle.importKey(
-    'raw',
-    rawKey,
-    {
-      name: 'AES-GCM',
-    },
-    false,
-    ['decrypt'],
-  );
+function base64ToBytes(b64) {
+  const binary = atob(b64); // Hermes supports atob natively
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
 
-function b64ToBytes(b64) {
-  return Uint8Array.from(
-    atob(b64),
-    c => c.charCodeAt(0),
-  );
-}
+export async function decryptPYQPayload({ payload, iv, tag }) {
+  const key = hexToBytes(KEY_HEX);
+  const ivBytes = base64ToBytes(iv);
+  const ciphertext = base64ToBytes(payload);
+  const tagBytes = base64ToBytes(tag);
 
-export async function decryptPYQPayload({
-  payload,
-  iv,
-  tag,
-}) {
-  try {
-    const key = await getKey();
+  // @noble/ciphers expects ciphertext + tag concatenated for GCM
+  const combined = new Uint8Array(ciphertext.length + tagBytes.length);
+  combined.set(ciphertext);
+  combined.set(tagBytes, ciphertext.length);
 
-    const ivBytes = b64ToBytes(iv);
-
-    const encryptedBytes =
-      b64ToBytes(payload);
-
-    const tagBytes =
-      b64ToBytes(tag);
-
-    const combined = new Uint8Array([
-      ...encryptedBytes,
-      ...tagBytes,
-    ]);
-
-    const decrypted =
-      await crypto.subtle.decrypt(
-        {
-          name: 'AES-GCM',
-          iv: ivBytes,
-        },
-        key,
-        combined,
-      );
-
-    const decoded =
-      new TextDecoder().decode(
-        decrypted,
-      );
-
-    const parsed =
-      JSON.parse(decoded);
-
-    console.log(
-      '✅ PYQ DECRYPTION SUCCESS',
-    );
-
-    return parsed;
-  } catch (error) {
-    console.log(
-      '❌ PYQ DECRYPTION FAILED:',
-      error,
-    );
-
-    throw error;
-  }
+  const decrypted = gcm(key, ivBytes).decrypt(combined);
+  const json = new TextDecoder().decode(decrypted);
+  return JSON.parse(json);
 }

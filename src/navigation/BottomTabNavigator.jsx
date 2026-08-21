@@ -27,9 +27,9 @@ const BottomTabNavigator = () => {
         tabBarInactiveTintColor: theme.textMuted,
 
         tabBarStyle: {
-          height: 65,
+          height: 80,
           paddingBottom: 8,
-          paddingTop: 8,
+          paddingTop: 4,
           backgroundColor: theme.card,
           borderTopWidth: 1,
           borderTopColor: theme.border,

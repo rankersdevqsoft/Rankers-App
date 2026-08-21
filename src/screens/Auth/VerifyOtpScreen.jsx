@@ -22,27 +22,39 @@ import {API_END_POINTS} from '../../api/ApiEndPonts';
 import {useToast} from '../../components/GlobalToast';
 
 const VerifyOtpScreen = ({route, navigation}) => {
+  
   const {email} = route.params || {};
-
   const dispatch = useDispatch();
-
   const toast = useToast();
-
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
-
-  // =====================================================
-  // PREVENT DUPLICATE API CALL
-  // =====================================================
-
   const verifyInProgress = useRef(false);
 
-  // =====================================================
-  // VERIFY OTP
-  // =====================================================
+  const extractToken = (response, keys) => {
+    const candidates = [
+      response,
+      response?.data,
+      response?.data?.data,
+      response?.result,
+      response?.result?.data,
+      response?.user,
+      response?.data?.user,
+    ];
+
+    for (const obj of candidates) {
+      if (!obj) continue;
+
+      for (const key of keys) {
+        if (obj[key]) {
+          return obj[key];
+        }
+      }
+    }
+
+    return null;
+  };
 
   const handleVerify = (otpValue = otp) => {
-    // Prevent duplicate verification request
     if (verifyInProgress.current) {
       console.log(
         '⚠️ OTP verification already in progress',
@@ -53,10 +65,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
     const trimmedOtp = otpValue.trim();
 
-    // ===================================================
-    // OTP VALIDATION
-    // ===================================================
-
     if (!trimmedOtp || trimmedOtp.length !== 6) {
       toast.warning(
         'Please enter a valid 6-digit OTP code.',
@@ -64,10 +72,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
       return;
     }
-
-    // ===================================================
-    // LOCK VERIFICATION
-    // ===================================================
 
     verifyInProgress.current = true;
 
@@ -77,10 +81,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
       '🚀 VERIFY OTP API CALL',
       trimmedOtp,
     );
-
-    // ===================================================
-    // VERIFY OTP API
-    // ===================================================
 
     dispatch(
       httpRequest({
@@ -92,39 +92,33 @@ const VerifyOtpScreen = ({route, navigation}) => {
           accountType: 'User',
         },
 
-        // =================================================
-        // OTP SUCCESS
-        // =================================================
-
         onSuccess: async response => {
           console.log(
-            '✅ Verification Success:',
-            response,
+            '✅ FULL VERIFY RESPONSE:',
+            JSON.stringify(response, null, 2),
           );
 
           try {
-            // =============================================
-            // GET ACCESS TOKEN
-            // =============================================
 
-            const token =
-              response?.accessToken ||
-              response?.data?.accessToken ||
-              response?.token ||
-              response?.data?.token;
+            const token = extractToken(response, [
+              'accessToken',
+              'token',
+              'authToken',
+              'jwt',
+            ]);
 
             console.log(
               '🔑 ACCESS TOKEN:',
               token ? 'FOUND' : 'NOT FOUND',
             );
 
-            // =============================================
-            // TOKEN NOT FOUND
-            // =============================================
-
             if (!token) {
               console.log(
-                '❌ Authentication token not found',
+                '❌ Authentication token not found in response. ' +
+                  'Check the FULL VERIFY RESPONSE log above — ' +
+                  'if the token is missing entirely, the backend ' +
+                  'may only be sending it via httpOnly cookie, ' +
+                  'which this screen cannot read.',
               );
 
               setLoading(false);
@@ -140,10 +134,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
               return;
             }
 
-            // =============================================
-            // SAVE ACCESS TOKEN
-            // =============================================
-
             await AsyncStorage.setItem(
               'accessToken',
               token,
@@ -153,17 +143,10 @@ const VerifyOtpScreen = ({route, navigation}) => {
               '✅ ACCESS TOKEN SAVED IN ASYNC STORAGE',
             );
 
-            // =============================================
-            // GET REFRESH TOKEN
-            // =============================================
-
-            const refreshToken =
-              response?.refreshToken ||
-              response?.data?.refreshToken;
-
-            // =============================================
-            // SAVE REFRESH TOKEN
-            // =============================================
+            const refreshToken = extractToken(response, [
+              'refreshToken',
+              'refresh_token',
+            ]);
 
             if (refreshToken) {
               await AsyncStorage.setItem(
@@ -174,11 +157,20 @@ const VerifyOtpScreen = ({route, navigation}) => {
               console.log(
                 '✅ REFRESH TOKEN SAVED IN ASYNC STORAGE',
               );
+            } else {
+              console.log(
+                '⚠️ No refresh token found in response (optional, skipping)',
+              );
             }
 
-            // =============================================
-            // NOW GET CURRENT USER
-            // =============================================
+            const savedToken = await AsyncStorage.getItem(
+              'accessToken',
+            );
+
+            console.log(
+              '🔎 VERIFIED FROM STORAGE:',
+              savedToken ? 'PRESENT' : 'MISSING',
+            );
 
             console.log(
               '👤 Fetching logged-in user...',
@@ -187,10 +179,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
             dispatch(
               httpRequest({
                 key: API_END_POINTS.userGetMe.KEY,
-
-                // =========================================
-                // USER GET ME SUCCESS
-                // =========================================
 
                 onSuccess: userResponse => {
                   console.log(
@@ -201,18 +189,9 @@ const VerifyOtpScreen = ({route, navigation}) => {
                   setLoading(false);
 
                   verifyInProgress.current = false;
-
-                  // =======================================
-                  // SUCCESS TOAST
-                  // =======================================
-
                   toast.success(
                     'Welcome to Rankers!',
                   );
-
-                  // =======================================
-                  // GO TO DASHBOARD
-                  // =======================================
 
                   navigation.reset({
                     index: 0,
@@ -224,10 +203,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
                     ],
                   });
                 },
-
-                // =========================================
-                // USER GET ME ERROR
-                // =========================================
 
                 onError: userError => {
                   console.log(
@@ -247,8 +222,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
                   toast.error(message);
 
-                  // Token already exists,
-                  // but user data could not be fetched.
                   navigation.replace('Login');
                 },
               }),
@@ -271,10 +244,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
             navigation.replace('Login');
           }
         },
-
-        // =================================================
-        // OTP ERROR
-        // =================================================
 
         onError: error => {
           console.log(
@@ -301,11 +270,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
   return (
     <View style={styles.container}>
-
-      {/* ==========================================
-          BACKGROUND
-      ========================================== */}
-
       <View style={styles.backgroundBase} />
 
       <Animated.View style={styles.bgShapeLeft} />
@@ -313,10 +277,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
       <Animated.View style={styles.bgShapeRight} />
 
       <View style={styles.overlay} />
-
-      {/* ==========================================
-          KEYBOARD CONTAINER
-      ========================================== */}
 
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
@@ -326,15 +286,7 @@ const VerifyOtpScreen = ({route, navigation}) => {
             : undefined
         }>
 
-        {/* ==========================================
-            CARD
-        ========================================== */}
-
         <View style={styles.card}>
-
-          {/* ==========================================
-              LOGO
-          ========================================== */}
 
           <View style={styles.logoWrapper}>
 
@@ -354,10 +306,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
           </View>
 
-          {/* ==========================================
-              HEADING
-          ========================================== */}
-
           <View style={styles.headingContainer}>
 
             <Text style={styles.title}>
@@ -373,10 +321,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
             </Text>
 
           </View>
-
-          {/* ==========================================
-              OTP INPUT
-          ========================================== */}
 
           <View style={styles.inputContainer}>
 
@@ -396,10 +340,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
                 setOtp(numericValue);
 
-                // ======================================
-                // AUTO VERIFY AFTER 6 DIGITS
-                // ======================================
-
                 if (
                   numericValue.length === 6 &&
                   !verifyInProgress.current
@@ -417,10 +357,7 @@ const VerifyOtpScreen = ({route, navigation}) => {
               textAlign="center"
               textContentType="oneTimeCode"
               autoComplete="sms-otp"
-
-              // Android / iOS
               returnKeyType="done"
-
               onSubmitEditing={() => {
                 if (
                   otp.length === 6 &&
@@ -434,10 +371,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
             />
 
           </View>
-
-          {/* ==========================================
-              VERIFY BUTTON
-          ========================================== */}
 
           <TouchableOpacity
             activeOpacity={0.8}
@@ -471,10 +404,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
           </TouchableOpacity>
 
-          {/* ==========================================
-              BACK TO LOGIN
-          ========================================== */}
-
           <TouchableOpacity
             activeOpacity={0.7}
             style={styles.backButton}
@@ -496,11 +425,6 @@ const VerifyOtpScreen = ({route, navigation}) => {
     </View>
   );
 };
-
-// =====================================================
-// STYLES
-// SAME LOGIN / VERIFY UI
-// =====================================================
 
 const styles = StyleSheet.create({
 

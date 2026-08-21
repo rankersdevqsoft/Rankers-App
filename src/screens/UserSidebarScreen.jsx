@@ -15,7 +15,8 @@ import { httpRequest, logOut } from '../redux/Action';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { API_END_POINTS } from '../constants/API';
+import { API_END_POINTS } from '../api/ApiEndPonts';
+
 
 const menuItems = [
   {

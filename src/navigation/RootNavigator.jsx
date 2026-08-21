@@ -4,7 +4,6 @@ import React, {
 } from 'react';
 
 import {
-  ActivityIndicator,
   StyleSheet,
   View,
 } from 'react-native';
@@ -27,6 +26,7 @@ import NotificationsScreen from '../screens/NotificationsScreen';
 import {
   useTheme,
 } from '../context/ThemeContext';
+import NEETLoader from '../components/NEETLoader';
 
 
 const Stack =
@@ -121,12 +121,7 @@ const RootNavigator = () => {
           },
         ]}>
 
-        <ActivityIndicator
-          size="large"
-          color={
-            theme.primary
-          }
-        />
+       <NEETLoader />
 
       </View>
 
