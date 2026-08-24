@@ -8,7 +8,9 @@ import {
   IS_ERROR_CLEAR,
   SET_THEME,
   LOAD_THEME,
-
+ SOCKET_CONNECT,
+  SOCKET_DISCONNECT,
+  SOCKET_EMIT,
 } from './ActionType';
 
 export const logOut = data => ({
@@ -56,4 +58,18 @@ export const setTheme = theme => ({
 
 export const loadTheme = () => ({
   type: LOAD_THEME,
+});
+
+export const socketConnect = (token) => ({
+  type: SOCKET_CONNECT,
+  payload: { token }, // 👈 web me userId tha, app me token bhejna hoga (cookie nahi chalti)
+});
+
+export const socketDisconnect = () => ({
+  type: SOCKET_DISCONNECT,
+});
+
+export const socketEmit = (eventName, data) => ({
+  type: SOCKET_EMIT,
+  payload: { eventName, data },
 });

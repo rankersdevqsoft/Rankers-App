@@ -13,6 +13,7 @@ import {
 import ServerCommunicationService from '../api/ServerCommunicationService';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import socketRootSaga from "./socketSaga";
 
 const serverCommunicationService =
   new ServerCommunicationService();
@@ -327,5 +328,6 @@ function* watchFetchData() {
 export default function* rootSaga() {
   yield all([
     fork(watchFetchData),
+        fork(socketRootSaga),
   ]);
 }

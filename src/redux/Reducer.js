@@ -8,6 +8,7 @@ import {
   IS_ERROR_CLEAR,
   SET_THEME,
   LOAD_THEME,
+  NOTIFICATION_RECEIVED, ACTIVITY_UPDATE_RECEIVED
 } from "./ActionType";
 
 const getAuthUserType = (response) => {
@@ -37,6 +38,8 @@ const initialState = {
   currentLocation: {},
   onlineDrivers: [],
   user: null,
+   notifications: [],
+  latestActivity: null,
 };
 
 const reducer = (state = initialState, action) => {
@@ -198,6 +201,18 @@ const reducer = (state = initialState, action) => {
           ...state,
           theme: action.payload,
         };
+
+       case NOTIFICATION_RECEIVED:
+      return {
+        ...state,
+        notifications: [action.payload, ...state.notifications],
+      };
+
+    case ACTIVITY_UPDATE_RECEIVED:
+      return {
+        ...state,
+        latestActivity: action.payload,
+      };
 
     default:
       return state;
