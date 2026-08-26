@@ -28,6 +28,7 @@ import { launchImageLibrary } from 'react-native-image-picker';
 import { useDispatch, useSelector } from 'react-redux';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import { httpRequest } from '../redux/Action';
+import NEETLoader from '../components/NEETLoader';
 
 // =====================================================
 // PROFILE SCREEN
@@ -50,12 +51,7 @@ const ProfileScreen = ({ navigation }) => {
   // PROFILE
   // ===================================================
 
-  const [profile, setProfile] = useState({
-    name: 'Aaditya',
-    dob: '15/08/2002',
-    stream: 'MBBS',
-    image: 'https://i.pravatar.cc/300?img=12',
-  });
+  const [profile, setProfile] = useState({});
 
   const [isEditing, setIsEditing] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false); // --- ADDED UPDATING STATE FOR LOADER ---

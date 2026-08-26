@@ -13,11 +13,10 @@ import { API_END_POINTS } from '../api/ApiEndPonts';
 import { httpRequest } from '../redux/Action';
 import { useToast } from '../components/GlobalToast';
 import { decryptPYQPayload } from '../utils/DecryptPYQ';
-import { useTheme } from '../context/ThemeContext'; // Added ThemeContext
+import { useTheme } from '../context/ThemeContext'; 
 import NEETLoader from '../components/NEETLoader';
 
 const PYQTestScreen = ({ route, navigation }) => {
-  // `type` is 'year' | 'topic', `value` is the selected year or topic
   const { type = 'year', value = '' } = route?.params || {};
 
   const isTopicMode = type === 'topic';

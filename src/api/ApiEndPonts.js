@@ -1,7 +1,9 @@
 // export const BASE_URL = 'https://api.partyridellc.com/api/'; //PROD
 // export const BASE_URL = 'https://dev.partyridellc.com/api/'; //DEV
 // export const BASE_URL = 'https://devqsoftbe.onrender.com/api÷/'; //LOCAL
-export const BASE_URL = 'http://10.0.2.2:8000/api/';//LOCAL
+import {BACKEND_API_URL} from '@env';
+
+export const BASE_URL = BACKEND_API_URL;
 
 export const SOCKET_URL = "http://localhost:8000";
 

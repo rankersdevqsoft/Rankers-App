@@ -143,6 +143,8 @@ const VerifyOtpScreen = ({route, navigation}) => {
               '✅ ACCESS TOKEN SAVED IN ASYNC STORAGE',
             );
 
+            dispatch({ type: 'SOCKET_CONNECT', payload: { token } });
+
             const refreshToken = extractToken(response, [
               'refreshToken',
               'refresh_token',

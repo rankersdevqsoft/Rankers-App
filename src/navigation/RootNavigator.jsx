@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useDispatch } from 'react-redux';
 
 import {
   createNativeStackNavigator,
@@ -22,6 +23,7 @@ import ViewScoreScreen from '../screens/ViewScoreScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ComingSoonScreen from '../screens/ComingSoonScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import SocketTestScreen from '../screens/SocketTestScreen'
 
 import {
   useTheme,
@@ -47,6 +49,8 @@ const RootNavigator = () => {
   // ===================================================
   // AUTH
   // ===================================================
+
+  const dispatch = useDispatch();
 
   const [
     checkingAuth,
@@ -90,6 +94,10 @@ const RootNavigator = () => {
       setIsLoggedIn(
         !!accessToken,
       );
+
+      if (accessToken) {
+        dispatch({ type: 'SOCKET_CONNECT', payload: { token: accessToken } });
+      }
 
     } catch (error) {
 
@@ -237,7 +245,14 @@ const RootNavigator = () => {
       ============================================= */}
       <Stack.Screen
         name="Notifications"
-        component={NotificationsScreen}
+        component={SocketTestScreen}
+      />
+      {/* =============================================
+          NOTIFICATIONS
+      ============================================= */}
+      <Stack.Screen
+        name="SocketTestScreen"
+        component={SocketTestScreen}
       />
 
     </Stack.Navigator>

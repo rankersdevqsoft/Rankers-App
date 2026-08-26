@@ -314,9 +314,6 @@ function* httpRequestSaga(action) {
   }
 }
 
-// ==========================
-// Watcher Saga
-// ==========================
 
 function* watchFetchData() {
   yield takeEvery(
@@ -328,6 +325,6 @@ function* watchFetchData() {
 export default function* rootSaga() {
   yield all([
     fork(watchFetchData),
-        fork(socketRootSaga),
+    fork(socketRootSaga),
   ]);
 }
