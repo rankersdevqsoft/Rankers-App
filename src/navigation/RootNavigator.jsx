@@ -23,7 +23,7 @@ import ViewScoreScreen from '../screens/ViewScoreScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ComingSoonScreen from '../screens/ComingSoonScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
-import SocketTestScreen from '../screens/SocketTestScreen'
+import SupportChatScreen from '../screens/SupportChatScreen';
 
 import {
   useTheme,
@@ -245,14 +245,14 @@ const RootNavigator = () => {
       ============================================= */}
       <Stack.Screen
         name="Notifications"
-        component={SocketTestScreen}
+        component={NotificationsScreen}
       />
       {/* =============================================
           NOTIFICATIONS
       ============================================= */}
       <Stack.Screen
-        name="SocketTestScreen"
-        component={SocketTestScreen}
+        name="SupportChatScreen"
+        component={SupportChatScreen}
       />
 
     </Stack.Navigator>

@@ -36,7 +36,7 @@ const menuItems = [
   },
   {
     name: 'Test Series',
-    icon: 'quiz',
+    icon: 'fact-check',
     route: 'ComingSoonScreen',
   },
   {
@@ -51,8 +51,13 @@ const menuItems = [
   },
   {
     name: 'View Score',
-    icon: 'bar-chart',
+    icon: 'leaderboard',
     route: 'ViewScoreScreen',
+  },
+  {
+    name: 'Help & Support',
+    icon: 'support-agent',
+    route: 'SupportChatScreen',
   },
 ];
 
@@ -69,9 +74,6 @@ const UserSidebarScreen = ({ navigation, route }) => {
     name: 'User',
   };
 
-  // ===================================================
-  // LOGOUT
-  // ===================================================
 
 const handleConfirmLogout = async () => {
     try {
@@ -116,17 +118,9 @@ const handleConfirmLogout = async () => {
     }
   };
 
-  // ===================================================
-  // NAVIGATION
-  // ===================================================
-
   const handleNavigation = screenName => {
     navigation.navigate(screenName);
   };
-
-  // ===================================================
-  // UI
-  // ===================================================
 
   return (
     <SafeAreaView
@@ -137,9 +131,6 @@ const handleConfirmLogout = async () => {
         },
       ]}
     >
-      {/* =================================================
-          HEADER
-      ================================================= */}
 
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -206,10 +197,6 @@ const handleConfirmLogout = async () => {
         />
       </View>
 
-      {/* =================================================
-          SECTION TITLE
-      ================================================= */}
-
       <Text
         style={[
           styles.sectionTitle,
@@ -220,10 +207,6 @@ const handleConfirmLogout = async () => {
       >
         MENU
       </Text>
-
-      {/* =================================================
-          NAVIGATION
-      ================================================= */}
 
       <ScrollView
         style={styles.navigation}
@@ -309,14 +292,7 @@ const handleConfirmLogout = async () => {
         })}
       </ScrollView>
 
-      {/* =================================================
-          FOOTER
-      ================================================= */}
-
       <View style={styles.footer}>
-        {/* =================================================
-            DARK / LIGHT MODE
-        ================================================= */}
 
         <View
           style={[
@@ -399,10 +375,6 @@ const handleConfirmLogout = async () => {
           </TouchableOpacity>
         </View>
 
-        {/* =================================================
-            SIGN OUT
-        ================================================= */}
-
       <TouchableOpacity
   activeOpacity={0.8}
   style={[
@@ -438,10 +410,6 @@ const handleConfirmLogout = async () => {
   </Text>
 </TouchableOpacity>
       </View>
-
-      {/* =================================================
-          LOGOUT MODAL
-      ================================================= */}
 
      <Modal
   visible={logoutModal}
@@ -575,23 +543,12 @@ const handleConfirmLogout = async () => {
   );
 };
 
-// =====================================================
-// STYLES
-// =====================================================
-
 const styles = StyleSheet.create({
-  // =================================================
-  // ROOT
-  // =================================================
 
   container: {
     flex: 1,
     paddingHorizontal: 16,
   },
-
-  // =================================================
-  // HEADER
-  // =================================================
 
   header: {
     paddingTop: 6,

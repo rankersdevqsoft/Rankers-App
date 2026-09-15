@@ -19,17 +19,6 @@ import {
 } from '../context/ThemeContext';
 
 
-// =====================================================
-// NEETLoader
-// -----------------------------------------------------
-// - Background HAMESHA transparent hai — koi dark/light
-//   overlay nahi dikhega. Sirf ek chhota "doctor" style
-//   loader badge center me float karega, jab tak
-//   visible=true hai (yani jab tak API response nahi aata).
-// - Card ka size chhota rakha hai (140px) taaki peeche ka
-//   content clearly dikhta rahe.
-// =====================================================
-
 const NEETLoader = ({
   visible = true,
   loadingText = 'Loading...',
@@ -49,11 +38,6 @@ const NEETLoader = ({
   const fade = useRef(new Animated.Value(0)).current;
 
 
-  // =====================================================
-  // ENTRY / EXIT FADE (chhota sa smooth fade, bg nahi
-  // aata isliye ye sirf badge ka apna fade hai)
-  // =====================================================
-
   useEffect(() => {
 
     Animated.timing(fade, {
@@ -65,10 +49,6 @@ const NEETLoader = ({
 
   }, [visible, fade]);
 
-
-  // =====================================================
-  // ANIMATIONS — ring rotate, icon pulse, heartbeat sweep
-  // =====================================================
 
   useEffect(() => {
 
@@ -143,11 +123,6 @@ const NEETLoader = ({
     return null;
   }
 
-
-  // =====================================================
-  // COLORS
-  // =====================================================
-
   const primary =
     theme.primary || (isDark ? '#60a5fa' : '#2563eb');
 
@@ -196,10 +171,6 @@ const NEETLoader = ({
           },
         ]}
       >
-
-        {/* =================================================
-            ICON — rotating scan ring + pulsing doctor icon
-        ================================================= */}
 
         <View style={styles.loader}>
 
