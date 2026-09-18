@@ -9,9 +9,13 @@ import Store from './src/redux/Store';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { ToastProvider } from './src/components/GlobalToast';
 import NEETLoader from './src/components/NEETLoader';
+import { useActivityTracker } from './src/hooks/useActivityTracker';
+import { useAppStateTracker } from './src/hooks/useAppStateTracker';
 const AppContent: React.FC = () => {
+  
   const { theme, isDark } = useTheme();
-
+  const { onNavigationStateChange } = useActivityTracker(); 
+  useAppStateTracker(); 
   const isLoading = useSelector(
     (state: any) => state?.appState?.isLoading ?? false,
   );
@@ -22,29 +26,22 @@ const AppContent: React.FC = () => {
 
   return (
     <ToastProvider>
-      <NavigationContainer>
+       <NavigationContainer onStateChange={onNavigationStateChange}> 
         <StatusBar
           barStyle={isDark ? 'light-content' : 'dark-content'}
           backgroundColor={
             theme?.background || (isDark ? '#020617' : '#f8fafc')
           }
         />
-
         <RootNavigator />
-
-        {/* GLOBAL LOADER */}
         <NEETLoader
-          visible={isLoading} // Ab ye automatically API call aane par hi true hoga
+          visible={isLoading} 
           message={loadingMessage}
         />
       </NavigationContainer>
     </ToastProvider>
   );
 };
-
-// =====================================================
-// MAIN APP COMPONENT
-// =====================================================
 
 const App: React.FC = () => {
   return (

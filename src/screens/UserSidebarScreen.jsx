@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { API_END_POINTS } from '../api/ApiEndPonts';
+import { trackClick } from '../utils/trackClick';
 
 
 const menuItems = [
@@ -118,7 +119,8 @@ const handleConfirmLogout = async () => {
     }
   };
 
-  const handleNavigation = screenName => {
+  const handleNavigation = (screenName, itemName) => {
+    trackClick(itemName);
     navigation.navigate(screenName);
   };
 
@@ -242,7 +244,7 @@ const handleConfirmLogout = async () => {
                   elevation: 3,
                 },
               ]}
-              onPress={() => handleNavigation(item.route)}
+              onPress={() => handleNavigation(item.route, item.name)}
             >
               {/* ICON */}
 
@@ -388,7 +390,8 @@ const handleConfirmLogout = async () => {
         : '#fecaca',
     },
   ]}
-  onPress={() => setLogoutModal(true)}
+  onPress={() =>{trackClick('Sign Out');
+     setLogoutModal(true)}}
 >
   <View style={styles.signoutIconBox}>
     <MaterialIcons
