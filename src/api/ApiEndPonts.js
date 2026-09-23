@@ -344,4 +344,35 @@ export const API_END_POINTS = {
     TYPE: 'GET',
     KEY: 'getTicketMessages',
   },
+  userSaveFcmToken: {
+  KEY: "userSaveFcmToken",
+  URL: "/user/save-fcm-token",
+  METHOD: "POST",
+},
+
+getUserNotifications: {
+  END_POINT: 'notifications',
+  TYPE: 'GET',
+  KEY: 'getUserNotifications',
+},
+markNotificationRead: {
+  END_POINT: 'notifications/:id/read',
+  TYPE: 'PATCH',
+  KEY: 'markNotificationRead',
+},
+markAllNotificationsRead: {
+  END_POINT: 'notifications/read-all',
+  TYPE: 'PATCH',
+  KEY: 'markAllNotificationsRead',
+},
+deleteNotification: {
+  END_POINT: 'notifications/:id',
+  TYPE: 'DELETE',
+  KEY: 'deleteNotification',
+},
+clearAllNotifications: {
+  END_POINT: 'notifications/clear-all',
+  TYPE: 'DELETE',
+  KEY: 'clearAllNotifications',
+},
 };

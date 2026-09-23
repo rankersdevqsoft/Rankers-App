@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, { useRef, useState } from 'react';
 
 import {
   Animated,
@@ -12,18 +12,18 @@ import {
   View,
 } from 'react-native';
 
-import {useDispatch} from 'react-redux';
+import { useDispatch } from 'react-redux';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import {httpRequest} from '../../redux/Action';
-import {API_END_POINTS} from '../../api/ApiEndPonts';
+import { httpRequest } from '../../redux/Action';
+import { API_END_POINTS } from '../../api/ApiEndPonts';
 
-import {useToast} from '../../components/GlobalToast';
+import { useToast } from '../../components/GlobalToast';
+import { getFCMToken } from '../../services/firebase';
 
-const VerifyOtpScreen = ({route, navigation}) => {
-  
-  const {email} = route.params || {};
+const VerifyOtpScreen = ({ route, navigation }) => {
+  const { email } = route.params || {};
   const dispatch = useDispatch();
   const toast = useToast();
   const [otp, setOtp] = useState('');
@@ -54,221 +54,97 @@ const VerifyOtpScreen = ({route, navigation}) => {
     return null;
   };
 
-  const handleVerify = (otpValue = otp) => {
-    if (verifyInProgress.current) {
-      console.log(
-        '⚠️ OTP verification already in progress',
-      );
+const handleVerify = async (otpValue = otp) => {
+  if (verifyInProgress.current) return;
 
-      return;
-    }
+  const trimmedOtp = otpValue.trim();
 
-    const trimmedOtp = otpValue.trim();
+  if (!trimmedOtp || trimmedOtp.length !== 6) {
+    toast.warning('Please enter a valid 6-digit OTP code.');
+    return;
+  }
 
-    if (!trimmedOtp || trimmedOtp.length !== 6) {
-      toast.warning(
-        'Please enter a valid 6-digit OTP code.',
-      );
+  verifyInProgress.current = true;
+  setLoading(true);
 
-      return;
-    }
+  // ✅ FCM Token verify API se pehle lo
+  const fcmToken = await getFCMToken();
+  console.log("🔥 FCM TOKEN:", fcmToken);
 
-    verifyInProgress.current = true;
+  dispatch(
+    httpRequest({
+      key: API_END_POINTS.userVerifyOtp.KEY,
 
-    setLoading(true);
+      data: {
+        email,
+        otp: trimmedOtp,
+        accountType: "User",
+        fcmToken, // ✅ Backend ko yahi bhejna hai
+      },
 
-    console.log(
-      '🚀 VERIFY OTP API CALL',
-      trimmedOtp,
-    );
+      onSuccess: async (response) => {
+        const token = extractToken(response, [
+          "accessToken",
+          "token",
+          "authToken",
+          "jwt",
+        ]);
 
-    dispatch(
-      httpRequest({
-        key: API_END_POINTS.userVerifyOtp.KEY,
-
-        data: {
-          email,
-          otp: trimmedOtp,
-          accountType: 'User',
-        },
-
-        onSuccess: async response => {
-          console.log(
-            '✅ FULL VERIFY RESPONSE:',
-            JSON.stringify(response, null, 2),
-          );
-
-          try {
-
-            const token = extractToken(response, [
-              'accessToken',
-              'token',
-              'authToken',
-              'jwt',
-            ]);
-
-            console.log(
-              '🔑 ACCESS TOKEN:',
-              token ? 'FOUND' : 'NOT FOUND',
-            );
-
-            if (!token) {
-              console.log(
-                '❌ Authentication token not found in response. ' +
-                  'Check the FULL VERIFY RESPONSE log above — ' +
-                  'if the token is missing entirely, the backend ' +
-                  'may only be sending it via httpOnly cookie, ' +
-                  'which this screen cannot read.',
-              );
-
-              setLoading(false);
-
-              verifyInProgress.current = false;
-
-              toast.error(
-                'Authentication token not found from server.',
-              );
-
-              navigation.replace('Login');
-
-              return;
-            }
-
-            await AsyncStorage.setItem(
-              'accessToken',
-              token,
-            );
-
-            console.log(
-              '✅ ACCESS TOKEN SAVED IN ASYNC STORAGE',
-            );
-
-            dispatch({ type: 'SOCKET_CONNECT', payload: { token } });
-
-            const refreshToken = extractToken(response, [
-              'refreshToken',
-              'refresh_token',
-            ]);
-
-            if (refreshToken) {
-              await AsyncStorage.setItem(
-                'refreshToken',
-                refreshToken,
-              );
-
-              console.log(
-                '✅ REFRESH TOKEN SAVED IN ASYNC STORAGE',
-              );
-            } else {
-              console.log(
-                '⚠️ No refresh token found in response (optional, skipping)',
-              );
-            }
-
-            const savedToken = await AsyncStorage.getItem(
-              'accessToken',
-            );
-
-            console.log(
-              '🔎 VERIFIED FROM STORAGE:',
-              savedToken ? 'PRESENT' : 'MISSING',
-            );
-
-            console.log(
-              '👤 Fetching logged-in user...',
-            );
-
-            dispatch(
-              httpRequest({
-                key: API_END_POINTS.userGetMe.KEY,
-
-                onSuccess: userResponse => {
-                  console.log(
-                    '✅ USER DATA:',
-                    userResponse,
-                  );
-
-                  setLoading(false);
-
-                  verifyInProgress.current = false;
-                  toast.success(
-                    'Welcome to Rankers!',
-                  );
-
-                  navigation.reset({
-                    index: 0,
-
-                    routes: [
-                      {
-                        name: 'UserDashboard',
-                      },
-                    ],
-                  });
-                },
-
-                onError: userError => {
-                  console.log(
-                    '❌ GET USER ERROR:',
-                    userError,
-                  );
-
-                  setLoading(false);
-
-                  verifyInProgress.current = false;
-
-                  const message =
-                    userError?.message ||
-                    userError?.data?.message ||
-                    userError?.response?.data?.message ||
-                    'Unable to fetch user information.';
-
-                  toast.error(message);
-
-                  navigation.replace('Login');
-                },
-              }),
-            );
-
-          } catch (error) {
-            console.log(
-              '❌ Token verification error:',
-              error,
-            );
-
-            setLoading(false);
-
-            verifyInProgress.current = false;
-
-            toast.error(
-              'Unable to verify authentication.',
-            );
-
-            navigation.replace('Login');
-          }
-        },
-
-        onError: error => {
-          console.log(
-            '❌ Verification Error:',
-            error,
-          );
-
+        if (!token) {
           setLoading(false);
           verifyInProgress.current = false;
-          setOtp('');
+          toast.error("Authentication token not found.");
+          return;
+        }
 
-          const message =
-            error?.message ||
-            error?.data?.message ||
-            error?.response?.data?.message ||
-            'Unable to verify OTP. Please try again.';
+        await AsyncStorage.setItem("accessToken", token);
 
-          toast.error(message);
+        const refreshToken = extractToken(response, [
+          "refreshToken",
+          "refresh_token",
+        ]);
 
-        },
-      }),
-    );
-  };
+        if (refreshToken) {
+          await AsyncStorage.setItem("refreshToken", refreshToken);
+        }
+
+        dispatch({
+          type: "SOCKET_CONNECT",
+          payload: { token },
+        });
+
+        // ❌ saveFcmToken API ki ab zarurat nahi
+        dispatch(
+          httpRequest({
+            key: API_END_POINTS.userGetMe.KEY,
+
+            onSuccess: () => {
+              setLoading(false);
+              verifyInProgress.current = false;
+
+              toast.success("Welcome to Rankers!");
+
+              navigation.reset({
+                index: 0,
+                routes: [{ name: "UserDashboard" }],
+              });
+            },
+          }),
+        );
+      },
+
+      onError: (error) => {
+        setLoading(false);
+        verifyInProgress.current = false;
+        setOtp("");
+
+        toast.error(
+          error?.message || "Unable to verify OTP. Please try again.",
+        );
+      },
+    }),
+  );
+};
 
   return (
     <View style={styles.container}>
@@ -282,16 +158,10 @@ const VerifyOtpScreen = ({route, navigation}) => {
 
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={
-          Platform.OS === 'ios'
-            ? 'padding'
-            : undefined
-        }>
-
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <View style={styles.card}>
-
           <View style={styles.logoWrapper}>
-
             <Image
               source={require('../../assets/rankers.jpg')}
               style={styles.logo}
@@ -299,36 +169,20 @@ const VerifyOtpScreen = ({route, navigation}) => {
             />
 
             <View style={styles.badge}>
-
-              <Text style={styles.badgeText}>
-                LEARNING APP
-              </Text>
-
+              <Text style={styles.badgeText}>LEARNING APP</Text>
             </View>
-
           </View>
 
           <View style={styles.headingContainer}>
+            <Text style={styles.title}>Verify OTP</Text>
 
-            <Text style={styles.title}>
-              Verify OTP
-            </Text>
+            <Text style={styles.subtitle}>Enter the 6-digit OTP sent to</Text>
 
-            <Text style={styles.subtitle}>
-              Enter the 6-digit OTP sent to
-            </Text>
-
-            <Text style={styles.emailText}>
-              {email}
-            </Text>
-
+            <Text style={styles.emailText}>{email}</Text>
           </View>
 
           <View style={styles.inputContainer}>
-
-            <Text style={styles.label}>
-              Verification Code
-            </Text>
+            <Text style={styles.label}>Verification Code</Text>
 
             <TextInput
               style={styles.input}
@@ -336,16 +190,11 @@ const VerifyOtpScreen = ({route, navigation}) => {
               placeholderTextColor="rgba(255,255,255,0.4)"
               value={otp}
               onChangeText={text => {
-                const numericValue = text
-                  .replace(/[^0-9]/g, '')
-                  .slice(0, 6);
+                const numericValue = text.replace(/[^0-9]/g, '').slice(0, 6);
 
                 setOtp(numericValue);
 
-                if (
-                  numericValue.length === 6 &&
-                  !verifyInProgress.current
-                ) {
+                if (numericValue.length === 6 && !verifyInProgress.current) {
                   setTimeout(() => {
                     handleVerify(numericValue);
                   }, 100);
@@ -361,75 +210,49 @@ const VerifyOtpScreen = ({route, navigation}) => {
               autoComplete="sms-otp"
               returnKeyType="done"
               onSubmitEditing={() => {
-                if (
-                  otp.length === 6 &&
-                  !verifyInProgress.current
-                ) {
+                if (otp.length === 6 && !verifyInProgress.current) {
                   handleVerify(otp);
                 }
               }}
-
               blurOnSubmit
             />
-
           </View>
 
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
               styles.verifyButton,
-              loading &&
-                styles.verifyButtonDisabled,
+              loading && styles.verifyButtonDisabled,
             ]}
             onPress={() => handleVerify(otp)}
-            disabled={loading}>
-
+            disabled={loading}
+          >
             {loading ? (
-
               <View style={styles.loaderContainer}>
-
                 <View style={styles.loader} />
 
-                <Text style={styles.buttonText}>
-                  Verifying...
-                </Text>
-
+                <Text style={styles.buttonText}>Verifying...</Text>
               </View>
-
             ) : (
-
-              <Text style={styles.buttonText}>
-                Verify OTP
-              </Text>
-
+              <Text style={styles.buttonText}>Verify OTP</Text>
             )}
-
           </TouchableOpacity>
 
           <TouchableOpacity
             activeOpacity={0.7}
             style={styles.backButton}
-            onPress={() =>
-              navigation.goBack()
-            }
-            disabled={loading}>
-
-            <Text style={styles.backText}>
-              ← Back to Login
-            </Text>
-
+            onPress={() => navigation.goBack()}
+            disabled={loading}
+          >
+            <Text style={styles.backText}>← Back to Login</Text>
           </TouchableOpacity>
-
         </View>
-
       </KeyboardAvoidingView>
-
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-
   container: {
     flex: 1,
     backgroundColor: '#0F172A',
@@ -465,8 +288,7 @@ const styles = StyleSheet.create({
 
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor:
-      'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
     zIndex: 1,
     pointerEvents: 'none',
   },
@@ -488,13 +310,11 @@ const styles = StyleSheet.create({
 
     borderRadius: 24,
 
-    backgroundColor:
-      'rgba(30, 41, 59, 0.7)',
+    backgroundColor: 'rgba(30, 41, 59, 0.7)',
 
     borderWidth: 1,
 
-    borderColor:
-      'rgba(255,255,255,0.1)',
+    borderColor: 'rgba(255,255,255,0.1)',
 
     shadowColor: '#000',
 
@@ -613,11 +433,9 @@ const styles = StyleSheet.create({
 
     borderWidth: 1.5,
 
-    borderColor:
-      'rgba(59, 130, 246, 0.3)',
+    borderColor: 'rgba(59, 130, 246, 0.3)',
 
-    backgroundColor:
-      'rgba(15, 23, 42, 0.5)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
 
     paddingHorizontal: 18,
 
@@ -684,8 +502,7 @@ const styles = StyleSheet.create({
 
     borderWidth: 3,
 
-    borderColor:
-      'rgba(255,255,255,0.3)',
+    borderColor: 'rgba(255,255,255,0.3)',
 
     borderTopColor: '#FFFFFF',
   },
@@ -713,7 +530,6 @@ const styles = StyleSheet.create({
 
     fontWeight: '600',
   },
-
 });
 
 export default VerifyOtpScreen;

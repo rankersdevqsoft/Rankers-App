@@ -1,0 +1,35 @@
+{
+  "project_info": {
+    "project_number": "360261073093",
+    "firebase_url": "https://devqsoft-e4595-default-rtdb.firebaseio.com",
+    "project_id": "devqsoft-e4595",
+    "storage_bucket": "devqsoft-e4595.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:360261073093:android:6f0f7fc05da050284458ac",
+        "android_client_info": {
+          "package_name": "com.rankersapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDf4sqJjcS3wopJiUSdNNamWxIoCCfyRvw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "360261073093-4ogbnjt5g252ttkf1bkvfbgkhgo30tkb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

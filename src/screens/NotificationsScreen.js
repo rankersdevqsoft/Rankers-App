@@ -1,64 +1,116 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
   ScrollView,
+  RefreshControl,
+  ActivityIndicator,
+  Modal,
 } from 'react-native';
 
+import { useDispatch } from 'react-redux';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime';
+import isToday from 'dayjs/plugin/isToday';
+import isYesterday from 'dayjs/plugin/isYesterday';
+
+import { httpRequest } from '../redux/Action'; // adjust path to match your actual redux action file
+import { API_END_POINTS } from '../api/ApiEndPonts'; // adjust path to your actual ApiEndPonts file
+import { getSocket } from '../socket/socketManager'; // adjust path if this file lives elsewhere
+
+dayjs.extend(relativeTime);
+dayjs.extend(isToday);
+dayjs.extend(isYesterday);
 
 const NotificationsScreen = ({ navigation }) => {
   const { theme } = useTheme();
+  const dispatch = useDispatch();
 
-  const [notifications, setNotifications] = useState([
-    {
-      id: 1,
-      type: 'test',
-      title: 'New Test Available',
-      message: 'A new NEET Biology test is now available.',
-      time: '10 min ago',
-      unread: true,
-    },
-    {
-      id: 2,
-      type: 'result',
-      title: 'Your Result is Ready',
-      message: 'Your latest test result is ready to view.',
-      time: '2 hours ago',
-      unread: true,
-    },
-    {
-      id: 3,
-      type: 'pyq',
-      title: 'New PYQs Added',
-      message: 'New NEET 2025 previous year questions have been added.',
-      time: 'Yesterday',
-      unread: false,
-    },
-    {
-      id: 4,
-      type: 'announcement',
-      title: 'Important Announcement',
-      message: 'Check out the latest updates from Rankers.',
-      time: 'Yesterday',
-      unread: false,
-    },
-  ]);
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [confirmVisible, setConfirmVisible] = useState(false);
+
+  // =====================================================
+  // FETCH
+  // =====================================================
+
+  const fetchNotifications = useCallback(({ isRefresh = false } = {}) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getUserNotifications.KEY,
+        onSuccess: (res) => {
+          setNotifications(res?.data || []);
+          setLoading(false);
+          setRefreshing(false);
+        },
+        onError: () => {
+          setLoading(false);
+          setRefreshing(false);
+        },
+      })
+    );
+  }, [dispatch]);
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
+
+  // Listen for real-time notifications pushed over the socket connection
+  // you already have set up, so a new one shows up instantly without a refresh.
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+
+    const handleNewNotification = (notification) => {
+      setNotifications((prev) => [notification, ...prev]);
+    };
+
+    socket.on('notification:new', handleNewNotification);
+    return () => socket.off('notification:new', handleNewNotification);
+  }, []);
 
   // =====================================================
   // MARK ALL AS READ
   // =====================================================
 
   const handleMarkAllRead = () => {
-    setNotifications(prev =>
-      prev.map(item => ({
-        ...item,
-        unread: false,
-      })),
+    const previous = notifications;
+    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.markAllNotificationsRead.KEY,
+        onError: () => setNotifications(previous), // roll back on failure
+      })
+    );
+  };
+
+  // =====================================================
+  // CLEAR ALL
+  // =====================================================
+
+  const handleClearAll = () => setConfirmVisible(true);
+
+  const confirmClearAll = () => {
+    setConfirmVisible(false);
+
+    const previous = notifications;
+    setNotifications([]);
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.clearAllNotifications.KEY,
+        onError: () => setNotifications(previous), // roll back on failure
+      })
     );
   };
 
@@ -66,261 +118,244 @@ const NotificationsScreen = ({ navigation }) => {
   // NOTIFICATION CLICK
   // =====================================================
 
-  const handleNotificationPress = id => {
-    setNotifications(prev =>
-      prev.map(item =>
-        item.id === id
-          ? {
-              ...item,
-              unread: false,
-            }
-          : item,
-      ),
-    );
+  const handleNotificationPress = (item) => {
+    if (!item.isRead) {
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === item._id ? { ...n, isRead: true } : n))
+      );
 
-    // Yahan baad me notification ke according
-    // navigation add kar sakte hain.
+      dispatch(
+        httpRequest({
+          key: API_END_POINTS.markNotificationRead.KEY,
+          // matches the `:id` placeholder pattern — same as however you
+          // already call getTicketMessages ('/chat/tickets/:ticketId/messages')
+          // elsewhere; adjust the param key name if your saga expects
+          // something other than `params`
+          params: { id: item._id },
+          onError: () => {}, // read-state is non-critical, fail silently
+        })
+      );
+    }
+
+    if (item.screen) {
+      // SupportChatScreen (registered in RootNavigator) expects `ticketId` —
+      // same as your existing FCM tap-handler in App.tsx should be using.
+      const screenParams =
+        item.screen === 'SupportChatScreen'
+          ? { ticketId: item.refId }
+          : item.refId
+          ? { id: item.refId }
+          : undefined;
+
+      navigation.navigate(item.screen, screenParams);
+    }
   };
 
   // =====================================================
   // ICON
   // =====================================================
 
-  const getNotificationIcon = type => {
+  const getNotificationIcon = (type) => {
     switch (type) {
       case 'test':
         return 'quiz';
-
       case 'result':
         return 'emoji-events';
-
       case 'pyq':
         return 'menu-book';
-
       case 'announcement':
         return 'campaign';
-
+      case 'ticket':
+        return 'support-agent';
+      case 'payment':
+        return 'payments';
+      case 'subscription':
+        return 'workspace-premium';
+      case 'batch':
+        return 'groups';
       default:
         return 'notifications';
     }
   };
 
-  const unreadCount = notifications.filter(
-    item => item.unread,
-  ).length;
+  const unreadCount = notifications.filter((item) => !item.isRead).length;
+
+  // =====================================================
+  // DATE GROUPING (replaces the old string-matching on `time`)
+  // =====================================================
+
+  const todayList = notifications.filter((item) => dayjs(item.createdAt).isToday());
+  const yesterdayList = notifications.filter((item) => dayjs(item.createdAt).isYesterday());
+  const earlierList = notifications.filter(
+    (item) => !dayjs(item.createdAt).isToday() && !dayjs(item.createdAt).isYesterday()
+  );
 
   return (
-    <SafeAreaView
-      style={[
-        styles.container,
-        {
-          backgroundColor: theme.background,
-        },
-      ]}
-    >
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       {/* =====================================================
           HEADER
       ===================================================== */}
 
-      <View
-        style={[
-          styles.header,
-          {
-            borderBottomColor: theme.border,
-          },
-        ]}
-      >
-        {/* Back Button */}
-
+      <View style={[styles.header, { borderBottomColor: theme.border }]}>
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={() => navigation.goBack()}
-          style={[
-            styles.backButton,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}
+          style={[styles.backButton, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
-          <MaterialIcons
-            name="arrow-back"
-            size={22}
-            color={theme.text}
-          />
+          <MaterialIcons name="arrow-back" size={22} color={theme.text} />
         </TouchableOpacity>
 
-        {/* Header Title */}
-
         <View style={styles.headerTitleContainer}>
-          <Text
-            style={[
-              styles.headerTitle,
-              {
-                color: theme.text,
-              },
-            ]}
-          >
-            Notifications
-          </Text>
-
+          <Text style={[styles.headerTitle, { color: theme.text }]}>Notifications</Text>
           {unreadCount > 0 && (
-            <Text
-              style={[
-                styles.unreadText,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
+            <Text style={[styles.unreadText, { color: theme.textSecondary }]}>
               {unreadCount} unread
             </Text>
           )}
         </View>
 
-        {/* Mark All Read */}
-
-        {unreadCount > 0 ? (
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleMarkAllRead}
-            style={styles.markReadButton}
-          >
-            <MaterialIcons
-              name="done-all"
-              size={22}
-              color={theme.primary}
-            />
+         {unreadCount > 0 ? (
+          <TouchableOpacity activeOpacity={0.7} onPress={handleMarkAllRead} style={styles.markReadButton}>
+            <MaterialIcons name="done-all" size={22} color={theme.primary} />
           </TouchableOpacity>
         ) : (
           <View style={styles.headerPlaceholder} />
         )}
+
+        {notifications.length > 0 && (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleClearAll}
+            style={styles.clearAllButton}
+          >
+            <MaterialIcons name="delete-outline" size={22} color={theme.textSecondary} /> 
+          </TouchableOpacity>
+        )}
+
+       
       </View>
+      {loading ? (
+        <View style={styles.emptyContainer}>
+          <ActivityIndicator size="large" color={theme.primary} />
+        </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => fetchNotifications({ isRefresh: true })}
+              tintColor={theme.primary}
+            />
+          }
+        >
+          {notifications.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <View style={[styles.emptyIcon, { backgroundColor: theme.primaryLight }]}>
+                <MaterialIcons name="notifications-none" size={42} color={theme.primary} />
+              </View>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                You're all caught up!
+              </Text>
+              <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+                You don't have any notifications right now.
+              </Text>
+            </View>
+          ) : (
+            <>
+              {todayList.length > 0 && (
+                <>
+                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>TODAY</Text>
+                  {todayList.map((item) => (
+                    <NotificationCard
+                      key={item._id}
+                      item={item}
+                      theme={theme}
+                      icon={getNotificationIcon(item.type)}
+                      onPress={() => handleNotificationPress(item)}
+                    />
+                  ))}
+                </>
+              )}
+
+              {yesterdayList.length > 0 && (
+                <>
+                  <Text style={[styles.sectionTitle, styles.earlierTitle, { color: theme.textSecondary }]}>
+                    YESTERDAY
+                  </Text>
+                  {yesterdayList.map((item) => (
+                    <NotificationCard
+                      key={item._id}
+                      item={item}
+                      theme={theme}
+                      icon={getNotificationIcon(item.type)}
+                      onPress={() => handleNotificationPress(item)}
+                    />
+                  ))}
+                </>
+              )}
+
+              {earlierList.length > 0 && (
+                <>
+                  <Text style={[styles.sectionTitle, styles.earlierTitle, { color: theme.textSecondary }]}>
+                    EARLIER
+                  </Text>
+                  {earlierList.map((item) => (
+                    <NotificationCard
+                      key={item._id}
+                      item={item}
+                      theme={theme}
+                      icon={getNotificationIcon(item.type)}
+                      onPress={() => handleNotificationPress(item)}
+                    />
+                  ))}
+                </>
+              )}
+            </>
+          )}
+        </ScrollView>
+      )}
 
       {/* =====================================================
-          NOTIFICATIONS
+          CLEAR ALL CONFIRMATION MODAL
       ===================================================== */}
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+      <Modal
+        visible={confirmVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmVisible(false)}
       >
-        {notifications.length === 0 ? (
-          // =====================================================
-          // EMPTY STATE
-          // =====================================================
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.card }]}>
+            <Text style={[styles.modalTitle, { color: theme.text }]}>
+              Clear all notifications?
+            </Text>
+            <Text style={[styles.modalMessage, { color: theme.textSecondary }]}>
+              This will permanently delete all your notifications.
+            </Text>
 
-          <View style={styles.emptyContainer}>
-            <View
-              style={[
-                styles.emptyIcon,
-                {
-                  backgroundColor: theme.primaryLight,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name="notifications-none"
-                size={42}
-                color={theme.primary}
-              />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setConfirmVisible(false)}
+                style={[styles.modalButton, { borderColor: theme.border }]}
+              >
+                <Text style={[styles.modalButtonText, { color: theme.text }]}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={confirmClearAll}
+                style={[styles.modalButton, styles.modalDestructiveButton]}
+              >
+                <Text style={[styles.modalButtonText, { color: '#ffffff' }]}>Clear All</Text>
+              </TouchableOpacity>
             </View>
-
-            <Text
-              style={[
-                styles.emptyTitle,
-                {
-                  color: theme.text,
-                },
-              ]}
-            >
-              You're all caught up!
-            </Text>
-
-            <Text
-              style={[
-                styles.emptySubtitle,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              You don't have any notifications right now.
-            </Text>
           </View>
-        ) : (
-          <>
-            {/* TODAY */}
-
-            {notifications.some(
-              item => item.time.includes('min') || item.time.includes('hour'),
-            ) && (
-              <Text
-                style={[
-                  styles.sectionTitle,
-                  {
-                    color: theme.textSecondary,
-                  },
-                ]}
-              >
-                TODAY
-              </Text>
-            )}
-
-            {notifications
-              .filter(
-                item =>
-                  item.time.includes('min') ||
-                  item.time.includes('hour'),
-              )
-              .map(item => (
-                <NotificationCard
-                  key={item.id}
-                  item={item}
-                  theme={theme}
-                  icon={getNotificationIcon(item.type)}
-                  onPress={() =>
-                    handleNotificationPress(item.id)
-                  }
-                />
-              ))}
-
-            {/* EARLIER */}
-
-            {notifications.some(item =>
-              item.time.includes('Yesterday'),
-            ) && (
-              <Text
-                style={[
-                  styles.sectionTitle,
-                  styles.earlierTitle,
-                  {
-                    color: theme.textSecondary,
-                  },
-                ]}
-              >
-                EARLIER
-              </Text>
-            )}
-
-            {notifications
-              .filter(item =>
-                item.time.includes('Yesterday'),
-              )
-              .map(item => (
-                <NotificationCard
-                  key={item.id}
-                  item={item}
-                  theme={theme}
-                  icon={getNotificationIcon(item.type)}
-                  onPress={() =>
-                    handleNotificationPress(item.id)
-                  }
-                />
-              ))}
-          </>
-        )}
-      </ScrollView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -329,12 +364,7 @@ const NotificationsScreen = ({ navigation }) => {
 // NOTIFICATION CARD
 // =====================================================
 
-const NotificationCard = ({
-  item,
-  theme,
-  icon,
-  onPress,
-}) => {
+const NotificationCard = ({ item, theme, icon, onPress }) => {
   return (
     <TouchableOpacity
       activeOpacity={0.75}
@@ -342,38 +372,19 @@ const NotificationCard = ({
       style={[
         styles.notificationCard,
         {
-          backgroundColor: item.unread
-            ? theme.primaryLight
-            : theme.card,
-
+          backgroundColor: !item.isRead ? theme.primaryLight : theme.card,
           borderColor: theme.border,
         },
       ]}
     >
-      {/* Icon */}
-
       <View
         style={[
           styles.notificationIcon,
-          {
-            backgroundColor: item.unread
-              ? theme.primary
-              : theme.primaryLight,
-          },
+          { backgroundColor: !item.isRead ? theme.primary : theme.primaryLight },
         ]}
       >
-        <MaterialIcons
-          name={icon}
-          size={23}
-          color={
-            item.unread
-              ? '#ffffff'
-              : theme.primary
-          }
-        />
+        <MaterialIcons name={icon} size={23} color={!item.isRead ? '#ffffff' : theme.primary} />
       </View>
-
-      {/* Content */}
 
       <View style={styles.notificationContent}>
         <View style={styles.titleRow}>
@@ -381,60 +392,26 @@ const NotificationCard = ({
             numberOfLines={1}
             style={[
               styles.notificationTitle,
-              {
-                color: theme.text,
-                fontWeight: item.unread
-                  ? '800'
-                  : '700',
-              },
+              { color: theme.text, fontWeight: !item.isRead ? '800' : '700' },
             ]}
           >
             {item.title}
           </Text>
-
-          {item.unread && (
-            <View
-              style={[
-                styles.unreadDot,
-                {
-                  backgroundColor: theme.primary,
-                },
-              ]}
-            />
+          {!item.isRead && (
+            <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} />
           )}
         </View>
 
-        <Text
-          numberOfLines={2}
-          style={[
-            styles.notificationMessage,
-            {
-              color: theme.textSecondary,
-            },
-          ]}
-        >
+        <Text numberOfLines={2} style={[styles.notificationMessage, { color: theme.textSecondary }]}>
           {item.message}
         </Text>
 
-        <Text
-          style={[
-            styles.notificationTime,
-            {
-              color: theme.textSecondary,
-            },
-          ]}
-        >
-          {item.time}
+        <Text style={[styles.notificationTime, { color: theme.textSecondary }]}>
+          {dayjs(item.createdAt).fromNow()}
         </Text>
       </View>
 
-      {/* Arrow */}
-
-      <MaterialIcons
-        name="chevron-right"
-        size={22}
-        color={theme.textSecondary}
-      />
+      <MaterialIcons name="chevron-right" size={22} color={theme.textSecondary} />
     </TouchableOpacity>
   );
 };
@@ -444,13 +421,7 @@ const NotificationCard = ({
 // =====================================================
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
-  // ===================================================
-  // HEADER
-  // ===================================================
+  container: { flex: 1 },
 
   header: {
     minHeight: 70,
@@ -459,7 +430,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: 1,
   },
-
   backButton: {
     width: 42,
     height: 42,
@@ -468,57 +438,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
   },
+  headerTitleContainer: { flex: 1, marginLeft: 14 },
+  headerTitle: { fontSize: 20, fontWeight: '800' },
+  unreadText: { fontSize: 11, marginTop: 2, fontWeight: '500' },
+  markReadButton: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center' },
+  clearAllButton: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center' },
+  headerPlaceholder: { width: 42 },
 
-  headerTitleContainer: {
-    flex: 1,
-    marginLeft: 14,
-  },
+  content: { padding: 20, paddingBottom: 30 },
 
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-
-  unreadText: {
-    fontSize: 11,
-    marginTop: 2,
-    fontWeight: '500',
-  },
-
-  markReadButton: {
-    width: 42,
-    height: 42,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  headerPlaceholder: {
-    width: 42,
-  },
-
-  // ===================================================
-  // CONTENT
-  // ===================================================
-
-  content: {
-    padding: 20,
-    paddingBottom: 30,
-  },
-
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 12,
-  },
-
-  earlierTitle: {
-    marginTop: 18,
-  },
-
-  // ===================================================
-  // NOTIFICATION CARD
-  // ===================================================
+  sectionTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 1, marginBottom: 12 },
+  earlierTitle: { marginTop: 18 },
 
   notificationCard: {
     minHeight: 92,
@@ -528,18 +458,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 4,
-
     elevation: 1,
   },
-
   notificationIcon: {
     width: 48,
     height: 48,
@@ -547,45 +471,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-
-  notificationContent: {
-    flex: 1,
-    marginLeft: 13,
-    marginRight: 8,
-  },
-
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  notificationTitle: {
-    flex: 1,
-    fontSize: 14,
-    marginBottom: 4,
-  },
-
-  notificationMessage: {
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 5,
-  },
-
-  notificationTime: {
-    fontSize: 10,
-    fontWeight: '500',
-  },
-
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginLeft: 6,
-  },
-
-  // ===================================================
-  // EMPTY STATE
-  // ===================================================
+  notificationContent: { flex: 1, marginLeft: 13, marginRight: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  notificationTitle: { flex: 1, fontSize: 14, marginBottom: 4 },
+  notificationMessage: { fontSize: 12, lineHeight: 18, marginBottom: 5 },
+  notificationTime: { fontSize: 10, fontWeight: '500' },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 6 },
 
   emptyContainer: {
     flex: 1,
@@ -594,7 +485,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     paddingTop: 120,
   },
-
   emptyIcon: {
     width: 90,
     height: 90,
@@ -603,17 +493,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
+  emptyTitle: { fontSize: 18, fontWeight: '800', marginBottom: 8 },
+  emptySubtitle: { fontSize: 13, lineHeight: 20, textAlign: 'center' },
 
-  emptyTitle: {
-    fontSize: 18,
+  // ===================================================
+  // CLEAR ALL MODAL
+  // ===================================================
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 30,
+  },
+  modalCard: {
+    width: '100%',
+    borderRadius: 18,
+    padding: 22,
+  },
+  modalTitle: {
+    fontSize: 17,
     fontWeight: '800',
     marginBottom: 8,
   },
-
-  emptySubtitle: {
+  modalMessage: {
     fontSize: 13,
-    lineHeight: 20,
-    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 20,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  modalButton: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  modalDestructiveButton: {
+    backgroundColor: '#e11d48',
+    borderColor: '#e11d48',
+  },
+  modalButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
 

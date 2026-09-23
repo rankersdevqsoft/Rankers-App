@@ -45,6 +45,12 @@ const fetchApiData = async payload => {
   let endPoint =
     API_END_POINTS[payloadType]?.END_POINT;
 
+      if (endPoint && payload?.params) {
+    Object.entries(payload.params).forEach(([key, value]) => {
+      endPoint = endPoint.replace(`:${key}`, value);
+    });
+  }
+
   if (endPoint && endPoint.startsWith('/')) {
     endPoint = endPoint.substring(1);
   }
@@ -63,23 +69,6 @@ const fetchApiData = async payload => {
     switch (methodType) {
       case axiosMethods.GET: {
         let finalEndPoint = endPoint;
-
-        if (payload?.params) {
-          Object.entries(payload.params).forEach(
-            ([key, value]) => {
-              finalEndPoint = finalEndPoint.replace(
-                `:${key}`,
-                value,
-              );
-            },
-          );
-        }
-
-        if (finalEndPoint.startsWith('/')) {
-          finalEndPoint =
-            finalEndPoint.substring(1);
-        }
-
         response =
           await serverCommunicationService.getDataToServer({
             endPoint: finalEndPoint,
@@ -177,22 +166,11 @@ function* httpRequestSaga(action) {
       result,
     );
 
-    // ==========================================
-    // ONLY run the token-save check for endpoints
-    // that are actually expected to return tokens.
-    // This stops unrelated calls (userGetMe, PYQ
-    // fetches, etc.) from logging false
-    // "TOKEN NOT FOUND" noise.
-    // ==========================================
-
     const isAuthEndpoint = AUTH_RESPONSE_KEYS.includes(
       payload?.key,
     );
 
     if (isAuthEndpoint) {
-      // ==========================================
-      // ACCESS TOKEN
-      // ==========================================
 
       if (result?.data?.accessToken) {
         console.log(
@@ -224,10 +202,6 @@ function* httpRequestSaga(action) {
         );
       }
 
-      // ==========================================
-      // REFRESH TOKEN
-      // ==========================================
-
       if (result?.data?.refreshToken) {
         console.log(
           '✅ Saving refreshToken...',
@@ -258,7 +232,6 @@ function* httpRequestSaga(action) {
         );
       }
 
-        // user data
       if (payload?.key === 'userVerifyOtp') {
         yield call(
           AsyncStorage.setItem,
@@ -268,17 +241,9 @@ function* httpRequestSaga(action) {
       }
     }
 
-    // ==========================================
-    // SUCCESS CALLBACK
-    // ==========================================
-
     if (payload?.onSuccess) {
       payload.onSuccess(result);
     }
-
-    // ==========================================
-    // REDUX SUCCESS
-    // ==========================================
 
     yield put(
       httpRequestSuccess({

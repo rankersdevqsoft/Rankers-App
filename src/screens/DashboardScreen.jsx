@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 
 import {
   StyleSheet,
@@ -8,11 +8,17 @@ import {
   ScrollView,
 } from 'react-native';
 
+import { useDispatch } from 'react-redux';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTheme } from '../context/ThemeContext';
 
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
+import { httpRequest } from '../redux/Action'; // adjust path to match your actual redux action file
+import { API_END_POINTS } from '../api/ApiEndPonts'; // adjust path to your actual ApiEndPonts file
+import {getSocket} from '../socket/socketManager'; // adjust path to match your actual socketManager.js
 
 const DashboardScreen = ({ navigation }) => {
   // =====================================================
@@ -20,7 +26,44 @@ const DashboardScreen = ({ navigation }) => {
   // =====================================================
 
   const { theme } = useTheme();
+  const dispatch = useDispatch();
 
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // =====================================================
+  // UNREAD NOTIFICATION COUNT
+  // =====================================================
+
+  const fetchUnreadCount = useCallback(() => {
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getUserNotifications.KEY,
+        onSuccess: (res) => setUnreadCount(res?.unreadCount || 0),
+        onError: () => {},
+      })
+    );
+  }, [dispatch]);
+
+  // Refresh count every time the user comes back to Dashboard
+  // (e.g. after reading notifications on the Notifications screen)
+  useFocusEffect(
+    useCallback(() => {
+      fetchUnreadCount();
+    }, [fetchUnreadCount])
+  );
+
+  // Bump the badge instantly when a new notification arrives over the socket
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+ 
+    const handleNewNotification = () => {
+      setUnreadCount((prev) => prev + 1);
+    };
+ 
+    socket.on('notification:new', handleNewNotification);
+    return () => socket.off('notification:new', handleNewNotification);
+  }, []);
   return (
     <SafeAreaView
       style={[
@@ -101,16 +144,20 @@ const DashboardScreen = ({ navigation }) => {
       />
 
       {/* Notification Badge */}
-      <View
-        style={[
-          styles.notificationBadge,
-          {
-            backgroundColor: theme.primary,
-          },
-        ]}
-      >
-        <Text style={styles.notificationBadgeText}>3</Text>
-      </View>
+      {unreadCount > 0 && (
+        <View
+          style={[
+            styles.notificationBadge,
+            {
+              backgroundColor: theme.primary,
+            },
+          ]}
+        >
+          <Text style={styles.notificationBadgeText}>
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </Text>
+        </View>
+      )}
     </TouchableOpacity>
 
     {/* Profile */}
