@@ -1,18 +1,12 @@
 import React from 'react';
-
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-
 import DashboardScreen from '../screens/DashboardScreen';
-
 import PYQScreen from '../screens/PYQScreen';
-
 import UserSidebarScreen from '../screens/UserSidebarScreen';
-
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 const Tab = createBottomTabNavigator();
-
 const BottomTabNavigator = () => {
   const { theme } = useTheme();
 
@@ -21,11 +15,8 @@ const BottomTabNavigator = () => {
       initialRouteName="Dashboard"
       screenOptions={{
         headerShown: false,
-
         tabBarActiveTintColor: theme.primary,
-
         tabBarInactiveTintColor: theme.textMuted,
-
         tabBarStyle: {
           height: 80,
           paddingBottom: 8,

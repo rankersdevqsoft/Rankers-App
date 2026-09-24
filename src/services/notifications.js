@@ -49,14 +49,13 @@ export const sendTokenToBackend = token => {
 
   Store.dispatch(
     httpRequest({
-      key: API_END_POINTS.userSaveFcmToken.KEY, // TODO: apna endpoint
-      body: {fcmToken: token, platform: Platform.OS}, // TODO: backend ke hisaab se
+      key: API_END_POINTS.userSaveFcmToken.KEY,
+      data: {fcmToken: token, platform: Platform.OS}, // 'body' → 'data'
       onSuccess: () => {},
       onError: err => console.log('FCM token sync failed', err),
     }),
   );
 };
-
 // Login ke baad bhi ye call karna (JWT cookie chahiye hoti hai)
 export const syncFcmToken = async () => {
   const token = await getToken(getMessaging());

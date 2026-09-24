@@ -346,8 +346,8 @@ export const API_END_POINTS = {
   },
   userSaveFcmToken: {
   KEY: "userSaveFcmToken",
-  URL: "/user/save-fcm-token",
-  METHOD: "POST",
+  END_POINT: "/user/save-fcm-token",
+  TYPE: "POST",
 },
 
 getUserNotifications: {
@@ -375,4 +375,5 @@ clearAllNotifications: {
   TYPE: 'DELETE',
   KEY: 'clearAllNotifications',
 },
+
 };
