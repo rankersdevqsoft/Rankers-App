@@ -1,11 +1,13 @@
 import {Platform, PermissionsAndroid} from 'react-native';
-import {
+import messaging, {
   getMessaging,
   requestPermission,
   getToken,
+  deleteToken,
   AuthorizationStatus,
 } from '@react-native-firebase/messaging';
 import notifee, {AndroidImportance} from '@notifee/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import Store from '../redux/Store';
 import {httpRequest} from '../redux/Action';
@@ -13,6 +15,18 @@ import {API_END_POINTS} from '../api/ApiEndPonts';
 import {navigateWhenReady} from '../navigation/navigationRef';
 
 export const CHANNEL_ID = 'default_channel';
+
+// Helper to check authentication
+export const isUserAuthenticated = async () => {
+  try {
+    const state = Store.getState();
+    if (state?.apiReducer?.isAuthenticated) return true;
+    const token = await AsyncStorage.getItem('accessToken');
+    return !!token;
+  } catch {
+    return false;
+  }
+};
 
 // ---------- Permission ----------
 export const requestUserPermission = async () => {
@@ -44,8 +58,14 @@ export const createNotificationChannel = () =>
   });
 
 // ---------- Token sync ----------
-export const sendTokenToBackend = token => {
+export const sendTokenToBackend = async token => {
   if (!token) return;
+
+  const authenticated = await isUserAuthenticated();
+  if (!authenticated) {
+    console.log('Skipping FCM token sync: user is not authenticated');
+    return;
+  }
 
   Store.dispatch(
     httpRequest({
@@ -56,15 +76,46 @@ export const sendTokenToBackend = token => {
     }),
   );
 };
+
 // Login ke baad bhi ye call karna (JWT cookie chahiye hoti hai)
 export const syncFcmToken = async () => {
-  const token = await getToken(getMessaging());
-  sendTokenToBackend(token);
+  try {
+    const authenticated = await isUserAuthenticated();
+    if (!authenticated) {
+      console.log('Skipping syncFcmToken: user is not authenticated');
+      return;
+    }
+    const token = await getToken(getMessaging());
+    if (token) {
+      await AsyncStorage.setItem('fcmToken', token);
+      await sendTokenToBackend(token);
+    }
+  } catch (e) {
+    console.log('syncFcmToken error', e);
+  }
+};
+
+export const deleteFCMToken = async () => {
+  try {
+    if (typeof deleteToken === 'function') {
+      await deleteToken(getMessaging());
+    } else if (messaging && typeof messaging().deleteToken === 'function') {
+      await messaging().deleteToken();
+    }
+  } catch (e) {
+    console.log('deleteFCMToken error', e);
+  }
 };
 
 // ---------- Display (foreground + background handler dono use karenge) ----------
 // notification payload (title/body) aur data-only payload dono handle karta hai
 export const displayNotification = async remoteMessage => {
+  const authenticated = await isUserAuthenticated();
+  if (!authenticated) {
+    console.log('Skipping notification display: user is not authenticated');
+    return;
+  }
+
   const data = remoteMessage?.data || {};
   const title = remoteMessage?.notification?.title || data.title;
   const body = remoteMessage?.notification?.body || data.body;
@@ -86,8 +137,13 @@ export const displayNotification = async remoteMessage => {
 
 // ---------- Tap handling ----------
 // data = {screen: 'TicketChat', ticketId: '123', ...}
-export const handleNotificationOpen = data => {
+export const handleNotificationOpen = async data => {
   if (!data?.screen) return;
+  const authenticated = await isUserAuthenticated();
+  if (!authenticated) {
+    console.log('Skipping notification open navigation: user is not authenticated');
+    return;
+  }
   const {screen, ...params} = data;
   navigateWhenReady(screen, params);
 };

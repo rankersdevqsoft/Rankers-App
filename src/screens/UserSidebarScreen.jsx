@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 
 import {
   Modal,
@@ -17,6 +17,8 @@ import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import { trackClick } from '../utils/trackClick';
+import { getStoredOrCurrentFCMToken, deleteFCMToken } from '../services/firebase';
+import { navigationRef } from '../navigation/navigationRef';
 
 
 const menuItems = [
@@ -68,6 +70,7 @@ const UserSidebarScreen = ({ navigation, route }) => {
   const { theme, isDark, toggleTheme } = useTheme();
 
   const [logoutModal, setLogoutModal] = useState(false);
+  const logoutInProgress = useRef(false);
 
   const currentRoute = route?.name;
 
@@ -76,46 +79,93 @@ const UserSidebarScreen = ({ navigation, route }) => {
   };
 
 
-const handleConfirmLogout = async () => {
-    try {
-      setLogoutModal(false);
+  const handleConfirmLogout = async () => {
+    if (logoutInProgress.current) return;
+    logoutInProgress.current = true;
 
-      dispatch(
-        httpRequest({
-          key: API_END_POINTS.userLogout.KEY,
-          endPoint: API_END_POINTS.userLogout.END_POINT,
-          type: API_END_POINTS.userLogout.TYPE,
-        }),
-      );
-      await new Promise(resolve => setTimeout(resolve, 300));
+    setLogoutModal(false);
 
-      await AsyncStorage.removeItem('accessToken');
-      await AsyncStorage.removeItem('refreshToken');
+    const performLocalCleanup = async () => {
+      // 1. Invalidate FCM token on device so next login generates fresh token
+      try {
+        await deleteFCMToken();
+      } catch (e) {
+        console.log('Error invalidating FCM token on device:', e);
+      }
 
+     // 2. Clear local storage: auth token, stored FCM token, user data
+const keysToRemove = ['accessToken', 'refreshToken', 'userData', 'fcmToken'];
+for (const key of keysToRemove) {
+  try {
+    await AsyncStorage.removeItem(key);
+  } catch (e) {
+    console.log(`Error removing ${key} on logout:`, e);
+  }
+}
+
+      // 3. Reset redux state (and trigger socket disconnect)
       dispatch(logOut());
 
-      const parentNav = navigation.getParent();
-      if (parentNav) {
-        parentNav.reset({
+      // 4. Reset navigation to Login screen so user cannot go back
+      if (navigationRef.isReady()) {
+        navigationRef.reset({
           index: 0,
           routes: [{ name: 'Login' }],
         });
       } else {
-        navigation.replace('Login');
+        const parentNav = navigation.getParent();
+        if (parentNav) {
+          parentNav.reset({
+            index: 0,
+            routes: [{ name: 'Login' }],
+          });
+        } else {
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'Login' }],
+          });
+        }
       }
+    };
 
+    let isCleanedUp = false;
+    const cleanupOnce = async () => {
+      if (isCleanedUp) return;
+      isCleanedUp = true;
+      await performLocalCleanup();
+      logoutInProgress.current = false;
+    };
+
+    // Safety timeout: if device is offline or request hangs, force cleanup after 4s
+    const safetyTimeout = setTimeout(() => {
+      console.log('Logout safety timeout reached; proceeding with local cleanup');
+      cleanupOnce();
+    }, 4000);
+
+    try {
+      // Fetch device's current FCM token (from storage or getToken)
+      const fcmToken = await getStoredOrCurrentFCMToken();
+      console.log('📱 FCM TOKEN FOR LOGOUT:', fcmToken);
+
+      dispatch(
+        httpRequest({
+          key: API_END_POINTS.userLogout.KEY,
+          data: fcmToken ? { fcmToken } : {},
+          onSuccess: async () => {
+            clearTimeout(safetyTimeout);
+            await cleanupOnce();
+          },
+          onError: async (error) => {
+            console.log('❌ LOGOUT API ERROR:', error);
+            clearTimeout(safetyTimeout);
+            await cleanupOnce();
+          },
+        }),
+      );
     } catch (error) {
       console.log('❌ LOGOUT ERROR:', error);
-      
-      await AsyncStorage.removeItem('accessToken');
-      await AsyncStorage.removeItem('refreshToken');
-      dispatch(logOut());
-      const parentNav = navigation.getParent();
-      if (parentNav) {
-        parentNav.reset({ index: 0, routes: [{ name: 'Login' }] });
-      } else {
-        navigation.replace('Login');
-      }
+      clearTimeout(safetyTimeout);
+      await cleanupOnce();
     }
   };
 

@@ -108,6 +108,10 @@ const handleVerify = async (otpValue = otp) => {
           await AsyncStorage.setItem("refreshToken", refreshToken);
         }
 
+        if (fcmToken) {
+          await AsyncStorage.setItem("fcmToken", fcmToken);
+        }
+
         dispatch({
           type: "SOCKET_CONNECT",
           payload: { token },

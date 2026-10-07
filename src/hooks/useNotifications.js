@@ -15,7 +15,9 @@ import {
   sendTokenToBackend,
   displayNotification,
   handleNotificationOpen,
+  isUserAuthenticated,
 } from '../services/notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // NOTE: Agar App.tsx mein inline notification effects already hain,
 // toh ye hook use MAT kar, warna foreground notification 2 baar dikhegi.
@@ -25,7 +27,12 @@ export const useNotifications = () => {
       try {
         await createNotificationChannel();
         const granted = await requestUserPermission();
-        if (granted) await syncFcmToken();
+        if (granted) {
+          const authenticated = await isUserAuthenticated();
+          if (authenticated) {
+            await syncFcmToken();
+          }
+        }
       } catch (e) {
         console.log('Notification init error', e);
       }
@@ -36,7 +43,21 @@ export const useNotifications = () => {
     const unsubMessage = onMessage(getMessaging(), displayNotification);
 
     // Token badla -> backend ko batao
-    const unsubToken = onTokenRefresh(getMessaging(), sendTokenToBackend);
+    const unsubToken = onTokenRefresh(getMessaging(), async token => {
+      try {
+        const authenticated = await isUserAuthenticated();
+        if (!authenticated) {
+          console.log('Skipping token refresh sync: user is not authenticated');
+          return;
+        }
+        if (token) {
+          await AsyncStorage.setItem('fcmToken', token);
+        }
+        await sendTokenToBackend(token);
+      } catch (e) {
+        console.log('onTokenRefresh error', e);
+      }
+    });
 
     // Background state: FCM notification tap
     const unsubOpened = onNotificationOpenedApp(getMessaging(), remoteMessage =>
