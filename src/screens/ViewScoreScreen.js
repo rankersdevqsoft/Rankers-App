@@ -246,7 +246,7 @@ const ViewScoreScreen = () => {
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={handleBackToList}
-          style={styles.backButton}
+          style={styles.pageBackButton}
         >
           <MaterialIcons name="arrow-back" size={20} color={theme.text} />
         </TouchableOpacity>

@@ -80,6 +80,7 @@ const handleVerify = async (otpValue = otp) => {
         otp: trimmedOtp,
         accountType: "User",
         fcmToken, // ✅ Backend ko yahi bhejna hai
+        platform: Platform.OS,
       },
 
       onSuccess: async (response) => {

@@ -1,12 +1,16 @@
 // export const BASE_URL = 'https://api.partyridellc.com/api/'; //PROD
 // export const BASE_URL = 'https://dev.partyridellc.com/api/'; //DEV
 // export const BASE_URL = 'https://devqsoftbe.onrender.com/api÷/'; //LOCAL
-import { BACKEND_API_URL } from '@env';
+import { Platform } from 'react-native';
+import { ANDROID_HOST, IOS_HOST, API_PREFIX } from '@env';
 
-export const BASE_URL = BACKEND_API_URL;
+const HOST = Platform.select({
+  android: ANDROID_HOST,
+  ios: IOS_HOST,
+});
 
-export const SOCKET_URL = 'http://localhost:8000';
-
+export const BASE_URL = `${HOST}${API_PREFIX}`; // http://10.0.2.2:8000/api/
+export const SOCKET_URL = HOST;                 // http://10.0.2.2:8000
 export const API_END_POINTS = {
   // ================= USER AUTH =================
 
@@ -345,10 +349,15 @@ export const API_END_POINTS = {
     KEY: 'getTicketMessages',
   },
   userSaveFcmToken: {
-  KEY: "userSaveFcmToken",
-  END_POINT: "/user/save-fcm-token",
-  TYPE: "POST",
-},
+    KEY: 'userSaveFcmToken',
+    END_POINT: 'user/save-fcm-token',
+    TYPE: 'POST',
+  },
+  userRemoveFcmToken: {
+    KEY: 'userRemoveFcmToken',
+    END_POINT: 'user/remove-fcm-token',
+    TYPE: 'POST',
+  },
 
 getUserNotifications: {
   END_POINT: 'notifications',

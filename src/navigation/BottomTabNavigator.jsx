@@ -28,7 +28,6 @@ const BottomTabNavigator = () => {
         },
         tabBarLabelStyle: {
           fontSize: 12,
-
           fontWeight: '600',
         },
       }}

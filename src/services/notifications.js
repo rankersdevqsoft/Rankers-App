@@ -4,6 +4,9 @@ import messaging, {
   requestPermission,
   getToken,
   deleteToken,
+  getAPNSToken,
+  registerDeviceForRemoteMessages,
+  isDeviceRegisteredForRemoteMessages,
   AuthorizationStatus,
 } from '@react-native-firebase/messaging';
 import notifee, {AndroidImportance} from '@notifee/react-native';
@@ -28,56 +31,172 @@ export const isUserAuthenticated = async () => {
   }
 };
 
-// ---------- Permission ----------
+// ---------- Permission Request & iOS Remote Registration ----------
 export const requestUserPermission = async () => {
   if (Platform.OS === 'android') {
     if (Platform.Version >= 33) {
-      const res = await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
-      );
-      return res === PermissionsAndroid.RESULTS.GRANTED;
+      try {
+        const res = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+        );
+        return res === PermissionsAndroid.RESULTS.GRANTED;
+      } catch (err) {
+        console.log('Android notification permission request failed:', err);
+        return false;
+      }
     }
     return true;
   }
 
-  const status = await requestPermission(getMessaging());
-  return (
-    status === AuthorizationStatus.AUTHORIZED ||
-    status === AuthorizationStatus.PROVISIONAL
-  );
+  // iOS Permission Handling
+  try {
+    const msgInstance = getMessaging();
+    const authStatus = await requestPermission(msgInstance);
+    const isAuthorized =
+      authStatus === AuthorizationStatus.AUTHORIZED ||
+      authStatus === AuthorizationStatus.PROVISIONAL;
+
+    if (authStatus === AuthorizationStatus.AUTHORIZED) {
+      console.log('iOS Notification permission: AUTHORIZED');
+    } else if (authStatus === AuthorizationStatus.PROVISIONAL) {
+      console.log('iOS Notification permission: PROVISIONAL');
+    } else if (authStatus === AuthorizationStatus.DENIED) {
+      console.log('iOS Notification permission: DENIED by user');
+    } else {
+      console.log('iOS Notification permission status:', authStatus);
+    }
+
+    if (isAuthorized) {
+      try {
+        if (!isDeviceRegisteredForRemoteMessages(msgInstance)) {
+          await registerDeviceForRemoteMessages(msgInstance);
+          console.log('iOS device registered for remote messages');
+        }
+      } catch (regError) {
+        console.log('registerDeviceForRemoteMessages notice:', regError?.message);
+      }
+    }
+
+    return isAuthorized;
+  } catch (error) {
+    console.log('requestUserPermission error:', error);
+    return false;
+  }
 };
 
-// ---------- Android channel (idempotent) ----------
-export const createNotificationChannel = () =>
-  notifee.createChannel({
-    id: CHANNEL_ID,
-    name: 'General Notifications',
-    importance: AndroidImportance.HIGH,
-    sound: 'default',
-    vibration: true,
-  });
+// ---------- Android notification channel (idempotent) ----------
+export const createNotificationChannel = async () => {
+  if (Platform.OS !== 'android') return;
+  try {
+    await notifee.createChannel({
+      id: CHANNEL_ID,
+      name: 'General Notifications',
+      importance: AndroidImportance.HIGH,
+      sound: 'default',
+      vibration: true,
+    });
+  } catch (err) {
+    console.log('createNotificationChannel error:', err);
+  }
+};
 
-// ---------- Token sync ----------
+// ---------- Safe FCM Token Fetcher (Resilient to Missing APNs / Simulator) ----------
+export const getFCMToken = async () => {
+  try {
+    const msgInstance = getMessaging();
+
+    if (Platform.OS === 'ios') {
+      // 1. Ensure permission requested
+      const hasPermission = await requestUserPermission();
+      if (!hasPermission) {
+        console.log('ℹ️ [FCM] Notification permission not granted on iOS');
+      }
+
+      // 2. Ensure device is registered for remote messages
+      try {
+        if (!isDeviceRegisteredForRemoteMessages(msgInstance)) {
+          await registerDeviceForRemoteMessages(msgInstance);
+        }
+      } catch (regError) {
+        console.log('ℹ️ [FCM] registerDeviceForRemoteMessages notice:', regError?.message);
+      }
+
+      // 3. Check APNs token availability
+      let apnsToken = null;
+      try {
+        apnsToken = await getAPNSToken(msgInstance);
+      } catch (apnsErr) {
+        console.log('ℹ️ [FCM] APNs token check notice:', apnsErr?.message);
+      }
+
+      if (!apnsToken) {
+        console.log(
+          'ℹ️ [FCM] APNs token is null (simulator or Apple Developer account/APNs not yet configured). ' +
+          'Skipping FCM token fetch gracefully without blocking.',
+        );
+        return null;
+      }
+    }
+
+    const token = await getToken(msgInstance);
+    if (token) {
+      await AsyncStorage.setItem('fcmToken', token);
+    }
+    return token || null;
+  } catch (error) {
+    console.log('ℹ️ [FCM] getFCMToken skipped/failed gracefully:', error?.message);
+    try {
+      return await AsyncStorage.getItem('fcmToken');
+    } catch {
+      return null;
+    }
+  }
+};
+
+export const getStoredOrCurrentFCMToken = async () => {
+  try {
+    const stored = await AsyncStorage.getItem('fcmToken');
+    if (stored) return stored;
+  } catch (e) {
+    console.log('Error reading stored fcmToken:', e);
+  }
+
+  return await getFCMToken();
+};
+
+// ---------- Token sync to Backend ----------
 export const sendTokenToBackend = async token => {
-  if (!token) return;
+  if (!token) return false;
 
   const authenticated = await isUserAuthenticated();
   if (!authenticated) {
     console.log('Skipping FCM token sync: user is not authenticated');
-    return;
+    return false;
   }
 
-  Store.dispatch(
-    httpRequest({
-      key: API_END_POINTS.userSaveFcmToken.KEY,
-      data: {fcmToken: token, platform: Platform.OS}, // 'body' → 'data'
-      onSuccess: () => {},
-      onError: err => console.log('FCM token sync failed', err),
-    }),
-  );
+  return new Promise(resolve => {
+    Store.dispatch(
+      httpRequest({
+        key: API_END_POINTS.userSaveFcmToken.KEY,
+        data: {
+          fcmToken: token,
+          platform: Platform.OS,
+          deviceInfo: `${Platform.OS.toUpperCase()} App`,
+        },
+        onSuccess: () => {
+          console.log('✅ FCM token synced to backend successfully');
+          resolve(true);
+        },
+        onError: err => {
+          console.log('❌ FCM token sync failed', err);
+          resolve(false);
+        },
+      }),
+    );
+  });
 };
 
-// Login ke baad bhi ye call karna (JWT cookie chahiye hoti hai)
+// Synchronize token after login or when notification permission granted
 export const syncFcmToken = async () => {
   try {
     const authenticated = await isUserAuthenticated();
@@ -85,9 +204,8 @@ export const syncFcmToken = async () => {
       console.log('Skipping syncFcmToken: user is not authenticated');
       return;
     }
-    const token = await getToken(getMessaging());
+    const token = await getFCMToken();
     if (token) {
-      await AsyncStorage.setItem('fcmToken', token);
       await sendTokenToBackend(token);
     }
   } catch (e) {
@@ -97,18 +215,20 @@ export const syncFcmToken = async () => {
 
 export const deleteFCMToken = async () => {
   try {
+    const msgInstance = getMessaging();
     if (typeof deleteToken === 'function') {
-      await deleteToken(getMessaging());
+      await deleteToken(msgInstance);
     } else if (messaging && typeof messaging().deleteToken === 'function') {
       await messaging().deleteToken();
     }
+    await AsyncStorage.removeItem('fcmToken');
+    console.log('FCM token deleted locally');
   } catch (e) {
     console.log('deleteFCMToken error', e);
   }
 };
 
-// ---------- Display (foreground + background handler dono use karenge) ----------
-// notification payload (title/body) aur data-only payload dono handle karta hai
+// ---------- Display (foreground + background handler) ----------
 export const displayNotification = async remoteMessage => {
   const authenticated = await isUserAuthenticated();
   if (!authenticated) {
@@ -127,16 +247,24 @@ export const displayNotification = async remoteMessage => {
   await notifee.displayNotification({
     title: title ? String(title) : undefined,
     body: body ? String(body) : undefined,
-    data, // tap pe navigate karne ke liye
+    data,
     android: {
       channelId: CHANNEL_ID,
       pressAction: {id: 'default'},
+    },
+    ios: {
+      sound: 'default',
+      foregroundPresentationOptions: {
+        banner: true,
+        badge: true,
+        sound: true,
+        list: true,
+      },
     },
   });
 };
 
 // ---------- Tap handling ----------
-// data = {screen: 'TicketChat', ticketId: '123', ...}
 export const handleNotificationOpen = async data => {
   if (!data?.screen) return;
   const authenticated = await isUserAuthenticated();
