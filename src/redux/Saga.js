@@ -242,7 +242,22 @@ function* httpRequestSaga(action) {
     }
 
     if (payload?.onSuccess) {
-      payload.onSuccess(result);
+      try {
+        const maybePromise = payload.onSuccess(result);
+        if (maybePromise && typeof maybePromise.catch === 'function') {
+          maybePromise.catch(asyncError => {
+            console.log('Async error in onSuccess callback:', asyncError);
+            if (payload?.onError) {
+              payload.onError(asyncError);
+            }
+          });
+        }
+      } catch (syncError) {
+        console.log('Sync error in onSuccess callback:', syncError);
+        if (payload?.onError) {
+          payload.onError(syncError);
+        }
+      }
     }
 
     yield put(

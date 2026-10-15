@@ -66,6 +66,7 @@ const DashboardScreen = ({ navigation }) => {
   }, []);
   return (
     <SafeAreaView
+      edges={['top', 'left', 'right']}
       style={[
         styles.container,
         {
@@ -571,7 +572,7 @@ const styles = StyleSheet.create({
 
   content: {
     padding: 20,
-    paddingBottom: 20,
+    paddingBottom: 48,
   },
 
   // ===================================================

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import {
+  ActivityIndicator,
   Animated,
   BackHandler,
   Easing,
@@ -760,6 +761,7 @@ const ProfileScreen = ({ navigation }) => {
               </Text>
             </TouchableOpacity>
 
+            
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={handleSave}
@@ -771,9 +773,8 @@ const ProfileScreen = ({ navigation }) => {
                 },
               ]}
             >
-              {/* --- ADDED CONDITION FOR LOADER --- */}
               {isUpdating ? (
-                <NEETLoader />
+                <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <Text style={styles.saveButtonText}>Save Profile</Text>
               )}

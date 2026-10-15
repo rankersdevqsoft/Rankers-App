@@ -1,5 +1,7 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DashboardScreen from '../screens/DashboardScreen';
 import PYQScreen from '../screens/PYQScreen';
 import UserSidebarScreen from '../screens/UserSidebarScreen';
@@ -9,6 +11,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 const Tab = createBottomTabNavigator();
 const BottomTabNavigator = () => {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tab.Navigator
@@ -18,13 +21,13 @@ const BottomTabNavigator = () => {
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.textMuted,
         tabBarStyle: {
-          height: 80,
-          paddingBottom: 8,
-          paddingTop: 4,
+          height: (Platform.OS === 'ios' ? 54 : 60) + insets.bottom,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          paddingTop: 6,
           backgroundColor: theme.card,
           borderTopWidth: 1,
           borderTopColor: theme.border,
-          elevation: 10,
+          elevation: 8,
         },
         tabBarLabelStyle: {
           fontSize: 12,

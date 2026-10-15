@@ -4,7 +4,7 @@ import {BASE_URL} from './ApiEndPonts';
 
 const axiosHttp = axios.create({
   baseURL: BASE_URL,
-  timeout: 50000,
+  timeout: 15000,
   withCredentials: true,
 });
 
@@ -41,9 +41,22 @@ axiosHttp.interceptors.response.use(
       console.log('Unauthorized - token expired');
     }
 
+    const isTimeout =
+      error.code === 'ECONNABORTED' ||
+      (error.message && error.message.includes('timeout'));
+
+    const customMessage = isTimeout
+      ? 'Request timed out. Please check your connection and try again.'
+      : response?.data?.message ||
+        response?.data?.error ||
+        error.message ||
+        'Network Error';
+
     return Promise.reject(
       response || {
-        message: 'Network Error',
+        status: isTimeout ? 408 : 500,
+        message: customMessage,
+        data: { message: customMessage },
       },
     );
   },

@@ -176,6 +176,7 @@ for (const key of keysToRemove) {
 
   return (
     <SafeAreaView
+      edges={['top', 'left', 'right']}
       style={[
         styles.container,
         {

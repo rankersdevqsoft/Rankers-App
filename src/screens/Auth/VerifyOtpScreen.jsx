@@ -20,7 +20,7 @@ import { httpRequest } from '../../redux/Action';
 import { API_END_POINTS } from '../../api/ApiEndPonts';
 
 import { useToast } from '../../components/GlobalToast';
-import { getFCMToken } from '../../services/firebase';
+import { syncFcmToken } from '../../services/firebase';
 
 const VerifyOtpScreen = ({ route, navigation }) => {
   const { email } = route.params || {};
@@ -29,6 +29,7 @@ const VerifyOtpScreen = ({ route, navigation }) => {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const verifyInProgress = useRef(false);
+  const timerRef = useRef(null);
 
   const extractToken = (response, keys) => {
     const candidates = [
@@ -54,102 +55,147 @@ const VerifyOtpScreen = ({ route, navigation }) => {
     return null;
   };
 
-const handleVerify = async (otpValue = otp) => {
-  if (verifyInProgress.current) return;
+  const handleVerify = async (otpValue = otp) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
 
-  const trimmedOtp = otpValue.trim();
+    if (verifyInProgress.current || loading) return;
 
-  if (!trimmedOtp || trimmedOtp.length !== 6) {
-    toast.warning('Please enter a valid 6-digit OTP code.');
-    return;
-  }
+    const trimmedOtp = otpValue.trim();
 
-  verifyInProgress.current = true;
-  setLoading(true);
+    if (!trimmedOtp || trimmedOtp.length !== 6) {
+      toast.warning('Please enter a valid 6-digit OTP code.');
+      return;
+    }
 
-  // ✅ FCM Token verify API se pehle lo
-  const fcmToken = await getFCMToken();
-  console.log("🔥 FCM TOKEN:", fcmToken);
+    const tStart = new Date().toISOString();
+    console.log(`[VERIFY_OTP ${tStart}] Button pressed / verification triggered with OTP:`, trimmedOtp);
 
-  dispatch(
-    httpRequest({
-      key: API_END_POINTS.userVerifyOtp.KEY,
+    verifyInProgress.current = true;
+    setLoading(true);
 
-      data: {
-        email,
-        otp: trimmedOtp,
-        accountType: "User",
-        fcmToken, // ✅ Backend ko yahi bhejna hai
-        platform: Platform.OS,
-      },
+    try {
+      // 1. Get cached FCM token without blocking (do NOT block on slow iOS APNs registration)
+      let fcmToken = null;
+      try {
+        fcmToken = await AsyncStorage.getItem('fcmToken');
+      } catch (err) {
+        console.log('Error reading cached FCM token:', err);
+      }
 
-      onSuccess: async (response) => {
-        const token = extractToken(response, [
-          "accessToken",
-          "token",
-          "authToken",
-          "jwt",
-        ]);
+      console.log(`[VERIFY_OTP ${new Date().toISOString()}] Cached FCM token:`, fcmToken || 'none');
+      console.log(`[VERIFY_OTP ${new Date().toISOString()}] Dispatching userVerifyOtp API request...`);
 
-        if (!token) {
-          setLoading(false);
-          verifyInProgress.current = false;
-          toast.error("Authentication token not found.");
-          return;
-        }
+      dispatch(
+        httpRequest({
+          key: API_END_POINTS.userVerifyOtp.KEY,
 
-        await AsyncStorage.setItem("accessToken", token);
+          data: {
+            email,
+            otp: trimmedOtp,
+            accountType: 'User',
+            fcmToken,
+            platform: Platform.OS,
+          },
 
-        const refreshToken = extractToken(response, [
-          "refreshToken",
-          "refresh_token",
-        ]);
+          onSuccess: async (response) => {
+            console.log(`[VERIFY_OTP ${new Date().toISOString()}] userVerifyOtp response SUCCESS:`, response);
+            try {
+              const token = extractToken(response, [
+                'accessToken',
+                'token',
+                'authToken',
+                'jwt',
+              ]);
 
-        if (refreshToken) {
-          await AsyncStorage.setItem("refreshToken", refreshToken);
-        }
+              if (!token) {
+                setLoading(false);
+                verifyInProgress.current = false;
+                toast.error('Authentication token not found in response.');
+                return;
+              }
 
-        if (fcmToken) {
-          await AsyncStorage.setItem("fcmToken", fcmToken);
-        }
+              // Parallelize local storage writes
+              const refreshToken = extractToken(response, [
+                'refreshToken',
+                'refresh_token',
+              ]);
 
-        dispatch({
-          type: "SOCKET_CONNECT",
-          payload: { token },
-        });
+              const storagePromises = [AsyncStorage.setItem('accessToken', token)];
+              if (refreshToken) {
+                storagePromises.push(AsyncStorage.setItem('refreshToken', refreshToken));
+              }
+              if (fcmToken) {
+                storagePromises.push(AsyncStorage.setItem('fcmToken', fcmToken));
+              }
+              await Promise.all(storagePromises);
 
-        // ❌ saveFcmToken API ki ab zarurat nahi
-        dispatch(
-          httpRequest({
-            key: API_END_POINTS.userGetMe.KEY,
+              // Connect socket
+              dispatch({
+                type: 'SOCKET_CONNECT',
+                payload: { token },
+              });
 
-            onSuccess: () => {
+              // Sync FCM token in background (non-blocking)
+              syncFcmToken().catch(err =>
+                console.log('Background FCM sync error:', err?.message)
+              );
+
+              // Fetch user profile in background (non-blocking, does not hold navigation hostage)
+              dispatch(
+                httpRequest({
+                  key: API_END_POINTS.userGetMe.KEY,
+                  onSuccess: res => {
+                    console.log(`[VERIFY_OTP ${new Date().toISOString()}] userGetMe background fetch success:`, res);
+                  },
+                  onError: err => {
+                    console.log(`[VERIFY_OTP ${new Date().toISOString()}] userGetMe background fetch error (non-fatal):`, err?.message);
+                  },
+                }),
+              );
+
+              // Navigate immediately!
+              console.log(`[VERIFY_OTP ${new Date().toISOString()}] Navigating to UserDashboard...`);
               setLoading(false);
               verifyInProgress.current = false;
 
-              toast.success("Welcome to Rankers!");
+              toast.success('Welcome to Rankers!');
 
               navigation.reset({
                 index: 0,
-                routes: [{ name: "UserDashboard" }],
+                routes: [{ name: 'UserDashboard' }],
               });
-            },
-          }),
-        );
-      },
+            } catch (innerError) {
+              console.log('Error inside verify onSuccess handler:', innerError);
+              setLoading(false);
+              verifyInProgress.current = false;
+              toast.error('An error occurred while saving your session. Please try again.');
+            }
+          },
 
-      onError: (error) => {
-        setLoading(false);
-        verifyInProgress.current = false;
-        setOtp("");
+          onError: (error) => {
+            console.log(`[VERIFY_OTP ${new Date().toISOString()}] userVerifyOtp response ERROR:`, error);
+            setLoading(false);
+            verifyInProgress.current = false;
+            setOtp('');
 
-        toast.error(
-          error?.message || "Unable to verify OTP. Please try again.",
-        );
-      },
-    }),
-  );
-};
+            const errMsg =
+              error?.message ||
+              error?.data?.message ||
+              'Unable to verify OTP. Please try again.';
+            toast.error(errMsg);
+          },
+        }),
+      );
+    } catch (outerError) {
+      console.log('Unexpected error before dispatching verify:', outerError);
+      setLoading(false);
+      verifyInProgress.current = false;
+      toast.error('Failed to initiate verification. Please try again.');
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -199,8 +245,13 @@ const handleVerify = async (otpValue = otp) => {
 
                 setOtp(numericValue);
 
-                if (numericValue.length === 6 && !verifyInProgress.current) {
-                  setTimeout(() => {
+                if (timerRef.current) {
+                  clearTimeout(timerRef.current);
+                  timerRef.current = null;
+                }
+
+                if (numericValue.length === 6 && !verifyInProgress.current && !loading) {
+                  timerRef.current = setTimeout(() => {
                     handleVerify(numericValue);
                   }, 100);
                 }
@@ -215,7 +266,7 @@ const handleVerify = async (otpValue = otp) => {
               autoComplete="sms-otp"
               returnKeyType="done"
               onSubmitEditing={() => {
-                if (otp.length === 6 && !verifyInProgress.current) {
+                if (otp.length === 6 && !verifyInProgress.current && !loading) {
                   handleVerify(otp);
                 }
               }}
