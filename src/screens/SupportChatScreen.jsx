@@ -20,7 +20,7 @@ import { API_END_POINTS } from '../api/ApiEndPonts';
 import { useToast } from '../components/GlobalToast';
 import { useTheme } from '../context/ThemeContext';
 import { ADD_OPTIMISTIC_MESSAGE, CHAT_SEND_MESSAGE } from '../redux/ActionType';
-import { joinTicketRoom, leaveTicketRoom } from '../socket/socketManager';
+import { joinTicketRoom, leaveTicketRoom, getSocket } from '../socket/socketManager';
 import { useNavigation } from '@react-navigation/native';
 
 const USER_NAME = 'You';
@@ -105,6 +105,57 @@ const SupportChatScreen = () => {
     fetchTickets();
   }, []);
 
+  // 🔔 Real-time Ticket Status Update Listener
+  useEffect(() => {
+    let socket = null;
+    let timer = null;
+
+    const onTicketStatusUpdated = data => {
+      if (!data) return;
+      const targetId = String(data.ticketId || data.id || '');
+      if (!targetId) return;
+
+      setTickets(prev =>
+        prev.map(t => {
+          const tId = String(t._id || t.id || t.ticketId || '');
+          if (tId === targetId) {
+            return {
+              ...t,
+              status: data.status,
+              updatedAt: data.updatedAt || new Date().toISOString(),
+              resolvedAt: data.resolvedAt || (data.status === 'RESOLVED' ? new Date().toISOString() : null),
+            };
+          }
+          return t;
+        })
+      );
+
+      const isResolvedTicket = (data.status || '').toUpperCase() === 'RESOLVED';
+      toast.info(
+        isResolvedTicket
+          ? `Ticket Resolved: #${data.ticketNumber || 'Ticket'} has been marked as resolved.`
+          : `Ticket #${data.ticketNumber || 'Ticket'} status is now ${data.status}.`
+      );
+    };
+
+    const attach = () => {
+      socket = getSocket();
+      if (!socket) {
+        timer = setTimeout(attach, 1000);
+        return;
+      }
+      socket.off('ticket:statusUpdated', onTicketStatusUpdated);
+      socket.on('ticket:statusUpdated', onTicketStatusUpdated);
+    };
+
+    attach();
+
+    return () => {
+      clearTimeout(timer);
+      socket?.off('ticket:statusUpdated', onTicketStatusUpdated);
+    };
+  }, []);
+
   const [activeTicketId, setActiveTicketId] = useState(null);
   const [activeTicket, setActiveTicket] = useState(null);
   const isResolved = activeTicket?.status === 'RESOLVED';
@@ -185,19 +236,112 @@ const SupportChatScreen = () => {
     };
   }, [activeTicketId]);
 
+  const mergeMessageIntoList = (prevList, incoming) => {
+    if (!incoming) return prevList;
+    const incomingId = String(incoming._id || incoming.id || '');
+
+    // 1. Agar real _id match ho chuka hai, to update karo
+    if (incomingId && prevList.some(m => String(m._id || m.id || '') === incomingId)) {
+      return prevList.map(m =>
+        String(m._id || m.id || '') === incomingId
+          ? { ...m, ...incoming, status: 'sent' }
+          : m
+      );
+    }
+
+    // 2. Agar sender ka local pending message exist karta hai to usko real message se replace karo
+    const pendingIndex = prevList.findIndex(m => {
+      const isPending =
+        m.status === 'pending' ||
+        String(m._id || '').startsWith('temp_') ||
+        String(m._id || '').startsWith('init_');
+      if (!isPending) return false;
+      if (m.text !== incoming.text) return false;
+
+      const pendingSender = typeof m.sender === 'object' ? m.sender?._id : m.sender;
+      const incomingSender = typeof incoming.sender === 'object' ? incoming.sender?._id : incoming.sender;
+      if (pendingSender && incomingSender) {
+        return String(pendingSender) === String(incomingSender);
+      }
+      if (m.senderType && incoming.senderType) {
+        return m.senderType === incoming.senderType;
+      }
+      return true;
+    });
+
+    if (pendingIndex !== -1) {
+      const next = [...prevList];
+      next[pendingIndex] = { ...incoming, status: 'sent' };
+      return next;
+    }
+
+    // 3. Naya message (admin ka) append karo
+    return [...prevList, { ...incoming, status: 'sent' }];
+  };
+
+  // 💬 Real-time Ticket Chat Message Listener (direct from socket)
+  useEffect(() => {
+    let socket = null;
+    let timer = null;
+
+    const onNewMessage = message => {
+      if (!message) return;
+      const msgTicketId = String(
+        (typeof message.ticketId === 'object' ? message.ticketId?._id : message.ticketId) ||
+        message.ticket ||
+        ''
+      );
+      if (!msgTicketId) return;
+
+      // Update ticket list with latest message and timestamp
+      setTickets(prev =>
+        prev.map(t => {
+          const tId = String(t._id || t.id || t.ticketId || '');
+          if (tId === msgTicketId) {
+            return {
+              ...t,
+              lastMessage: message,
+              updatedAt: message.createdAt || new Date().toISOString(),
+            };
+          }
+          return t;
+        })
+      );
+
+      if (msgTicketId === String(activeTicketId)) {
+        setMessages(prev => mergeMessageIntoList(prev, message));
+      }
+    };
+
+    const attach = () => {
+      socket = getSocket();
+      if (!socket) {
+        timer = setTimeout(attach, 1000);
+        return;
+      }
+      socket.off('chat:newMessage', onNewMessage);
+      socket.on('chat:newMessage', onNewMessage);
+    };
+
+    attach();
+
+    return () => {
+      clearTimeout(timer);
+      socket?.off('chat:newMessage', onNewMessage);
+    };
+  }, [activeTicketId]);
+
   const lastReceivedMessage = useSelector(s => s.apiReducer.lastChatMessage);
   useEffect(() => {
     if (!lastReceivedMessage) return;
-    const msgTicketId =
-      typeof lastReceivedMessage.ticketId === 'object'
+    const msgTicketId = String(
+      (typeof lastReceivedMessage.ticketId === 'object'
         ? lastReceivedMessage.ticketId._id
-        : lastReceivedMessage.ticketId;
+        : lastReceivedMessage.ticketId) || ''
+    );
 
-    if (msgTicketId === activeTicketId) {
-      setMessages(prev => {
-        const exists = prev.some(m => m._id === lastReceivedMessage._id);
-        return exists ? prev : [...prev, lastReceivedMessage];
-      });
+    if (msgTicketId && msgTicketId === String(activeTicketId)) {
+      setMessages(prev => mergeMessageIntoList(prev, lastReceivedMessage));
     }
   }, [lastReceivedMessage, activeTicketId]);
 
@@ -280,7 +424,7 @@ const SupportChatScreen = () => {
       sender: currentUserId,
       senderType: "user",
       createdAt: new Date().toISOString(),
-      status: "sent",
+      status: "pending",
     },
   ]);
 

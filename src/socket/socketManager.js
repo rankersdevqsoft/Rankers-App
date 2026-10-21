@@ -1,5 +1,5 @@
 import { io } from "socket.io-client";
-import { SOCKET_URL } from '@env';
+import { SOCKET_URL } from '../api/ApiEndPonts';
 
 let socket = null;
 let activeTicketRoom = null; // 👈 naya — track karo kaunsa ticket abhi joined hai
@@ -7,8 +7,16 @@ let activeTicketRoom = null; // 👈 naya — track karo kaunsa ticket abhi join
 export const connectSocket = (token) => {
   if (socket?.connected) return socket;
 
+  if (socket && !socket.connected) {
+    if (token) {
+      socket.auth = { token };
+    }
+    socket.connect();
+    return socket;
+  }
+
   socket = io(SOCKET_URL, {
-    transports: ["websocket"],
+    transports: ["websocket", "polling"],
     auth: { token },
     reconnection: true,
     reconnectionDelay: 1000,

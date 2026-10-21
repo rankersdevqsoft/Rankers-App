@@ -16,12 +16,24 @@ import {
   CHAT_NEW_MESSAGE_RECEIVED,    // 👈 naya
 } from "./ActionType";
 
-const upsertMessage = (list = [], message, matchKey = "_id") => { // 👈 naya
-  const idx = list.findIndex((m) => m[matchKey] === message[matchKey]);
-  if (idx === -1) return [...list, message];
-  const clone = [...list];
-  clone[idx] = message;
-  return clone;
+const upsertMessage = (list = [], message, matchKey = "_id") => {
+  const msgId = String(message[matchKey] || message.id || "");
+  const idx = list.findIndex((m) => String(m[matchKey] || m.id || "") === msgId);
+  if (idx !== -1) {
+    const clone = [...list];
+    clone[idx] = { ...clone[idx], ...message, status: "sent" };
+    return clone;
+  }
+  const pendingIdx = list.findIndex((m) => {
+    const isTemp = m.status === "pending" || String(m[matchKey] || "").startsWith("temp_");
+    return isTemp && m.text === message.text;
+  });
+  if (pendingIdx !== -1) {
+    const clone = [...list];
+    clone[pendingIdx] = { ...message, status: "sent" };
+    return clone;
+  }
+  return [...list, { ...message, status: "sent" }];
 };
 
 const getAuthUserType = (response) => {
@@ -222,16 +234,29 @@ const reducer = (state = initialState, action) => {
     // ==========================
     case CHAT_NEW_MESSAGE_RECEIVED: {
       const message = action.payload;
-      const ticketId = message.ticketId;
-      if (message.sender === state.user?._id) return state; // dedupe khud ka bheja message
+      const ticketId =
+        typeof message.ticketId === "object"
+          ? message.ticketId?._id || message.ticketId?.id
+          : message.ticketId;
+      const senderId =
+        typeof message.sender === "object"
+          ? message.sender?._id || message.sender?.id
+          : message.sender;
 
-      const existing = state.messagesByTicket[ticketId] || [];
+      const isSenderUser =
+        (state.user?._id && String(senderId) === String(state.user._id)) ||
+        message.senderType === "user";
+
+      if (isSenderUser) return state; // dedupe khud ka bheja message
+
+      const ticketKey = String(ticketId || "");
+      const existing = state.messagesByTicket[ticketKey] || [];
       return {
         ...state,
         lastChatMessage: message,
         messagesByTicket: {
           ...state.messagesByTicket,
-          [ticketId]: upsertMessage(existing, message),
+          [ticketKey]: upsertMessage(existing, message),
         },
       };
     }

@@ -137,17 +137,20 @@ const NotificationsScreen = ({ navigation }) => {
       );
     }
 
-    if (item.screen) {
-      // SupportChatScreen (registered in RootNavigator) expects `ticketId` —
-      // same as your existing FCM tap-handler in App.tsx should be using.
+    const screen =
+      item.screen ||
+      (item.type?.startsWith('ticket') ? 'SupportChatScreen' : item.type === 'chat' || item.type === 'admin_chat' ? 'ChatScreen' : undefined);
+
+    if (screen) {
+      const ticketId = item.ticketId || item.refId || item.data?.ticketId;
       const screenParams =
-        item.screen === 'SupportChatScreen'
-          ? { ticketId: item.refId }
+        screen === 'SupportChatScreen'
+          ? { ticketId }
           : item.refId
           ? { id: item.refId }
           : undefined;
 
-      navigation.navigate(item.screen, screenParams);
+      navigation.navigate(screen, screenParams);
     }
   };
 
@@ -166,7 +169,13 @@ const NotificationsScreen = ({ navigation }) => {
       case 'announcement':
         return 'campaign';
       case 'ticket':
+      case 'ticket_created':
+      case 'ticket_reply':
+      case 'ticket_status':
+      case 'ticket_resolved':
         return 'support-agent';
+      case 'admin_chat':
+        return 'chat';
       case 'payment':
         return 'payments';
       case 'subscription':
