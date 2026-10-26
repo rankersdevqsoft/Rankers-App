@@ -536,6 +536,59 @@ const DashboardScreen = ({ navigation }) => {
         </TouchableOpacity>
 
         {/* =============================================
+            SAVED QUESTIONS
+        ============================================= */}
+
+        <TouchableOpacity
+          style={[
+            styles.actionCard,
+            {
+              backgroundColor: theme.card,
+              borderColor: theme.border,
+            },
+          ]}
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('SavedQuestionsScreen')}
+        >
+          <View
+            style={[
+              styles.actionIcon,
+              {
+                backgroundColor: theme.primaryLight,
+              },
+            ]}
+          >
+            <MaterialIcons name="bookmark" size={25} color={theme.primary} />
+          </View>
+
+          <View style={styles.actionContent}>
+            <Text
+              style={[
+                styles.actionTitle,
+                {
+                  color: theme.text,
+                },
+              ]}
+            >
+              Saved Questions
+            </Text>
+
+            <Text
+              style={[
+                styles.actionSubtitle,
+                {
+                  color: theme.textSecondary,
+                },
+              ]}
+            >
+              Review your bookmarked questions
+            </Text>
+          </View>
+
+          <MaterialIcons name="arrow-forward" size={22} color={theme.primary} />
+        </TouchableOpacity>
+
+        {/* =============================================
             APP FOOTER (PAYTM STYLE)
         ============================================= */}
         

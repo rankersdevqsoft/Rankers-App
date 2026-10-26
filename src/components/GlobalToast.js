@@ -1,7 +1,9 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -57,197 +59,126 @@ export const ToastProvider = ({children}) => {
 
 
   // ===================================================
+  // HIDE TOAST
+  // ===================================================
+
+  const hideToast = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: -100,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setToast(null);
+    });
+  }, [opacity, translateY]);
+
+  // ===================================================
   // SHOW TOAST
   // ===================================================
 
-  const showToast = ({
-    type = 'info',
-    message = '',
-    duration = 2500,
-  }) => {
+  const showToast = useCallback(
+    ({ type = 'info', message = '', duration = 2500 }) => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
 
-    if (timerRef.current) {
-      clearTimeout(
-        timerRef.current,
-      );
-    }
+      setToast({
+        type,
+        message,
+      });
 
-    setToast({
-      type,
-      message,
-    });
+      translateY.setValue(-100);
+      opacity.setValue(0);
 
-    translateY.setValue(-100);
-    opacity.setValue(0);
-
-
-    Animated.parallel([
-
-      Animated.spring(
-        translateY,
-        {
+      Animated.parallel([
+        Animated.spring(translateY, {
           toValue: 0,
           useNativeDriver: true,
           tension: 70,
           friction: 8,
-        },
-      ),
-
-      Animated.timing(
-        opacity,
-        {
+        }),
+        Animated.timing(opacity, {
           toValue: 1,
           duration: 200,
           useNativeDriver: true,
-        },
-      ),
+        }),
+      ]).start();
 
-    ]).start();
-
-
-    timerRef.current = setTimeout(
-      () => {
+      timerRef.current = setTimeout(() => {
         hideToast();
-      },
-      duration,
-    );
-  };
-
-
-  // ===================================================
-  // HIDE TOAST
-  // ===================================================
-
-  const hideToast = () => {
-
-    if (timerRef.current) {
-
-      clearTimeout(
-        timerRef.current,
-      );
-
-      timerRef.current = null;
-    }
-
-
-    Animated.parallel([
-
-      Animated.timing(
-        translateY,
-        {
-          toValue: -100,
-          duration: 200,
-          useNativeDriver: true,
-        },
-      ),
-
-      Animated.timing(
-        opacity,
-        {
-          toValue: 0,
-          duration: 150,
-          useNativeDriver: true,
-        },
-      ),
-
-    ]).start(() => {
-
-      setToast(null);
-
-    });
-  };
-
+      }, duration);
+    },
+    [hideToast, opacity, translateY],
+  );
 
   // ===================================================
   // CLEANUP
   // ===================================================
 
   useEffect(() => {
-
     return () => {
-
       if (timerRef.current) {
-
-        clearTimeout(
-          timerRef.current,
-        );
-
+        clearTimeout(timerRef.current);
       }
-
     };
-
   }, []);
 
-
   // ===================================================
-  // TOAST METHODS
+  // TOAST METHODS (MEMOIZED & STABLE)
   // ===================================================
 
-  const toastMethods = {
+  const toastMethods = useMemo(
+    () => ({
+      success: (message, duration = 2500) => {
+        showToast({
+          type: 'success',
+          message,
+          duration,
+        });
+      },
 
-    success: (
-      message,
-      duration = 2500,
-    ) => {
+      error: (message, duration = 3000) => {
+        showToast({
+          type: 'error',
+          message,
+          duration,
+        });
+      },
 
-      showToast({
-        type: 'success',
-        message,
-        duration,
-      });
+      warning: (message, duration = 2500) => {
+        showToast({
+          type: 'warning',
+          message,
+          duration,
+        });
+      },
 
-    },
+      info: (message, duration = 2500) => {
+        showToast({
+          type: 'info',
+          message,
+          duration,
+        });
+      },
 
-
-    error: (
-      message,
-      duration = 3000,
-    ) => {
-
-      showToast({
-        type: 'error',
-        message,
-        duration,
-      });
-
-    },
-
-
-    warning: (
-      message,
-      duration = 2500,
-    ) => {
-
-      showToast({
-        type: 'warning',
-        message,
-        duration,
-      });
-
-    },
-
-
-    info: (
-      message,
-      duration = 2500,
-    ) => {
-
-      showToast({
-        type: 'info',
-        message,
-        duration,
-      });
-
-    },
-
-
-    hide: () => {
-
-      hideToast();
-
-    },
-
-  };
+      hide: () => {
+        hideToast();
+      },
+    }),
+    [hideToast, showToast],
+  );
 
 
   // ===================================================

@@ -58,6 +58,11 @@ const menuItems = [
     route: 'ViewScoreScreen',
   },
   {
+    name: 'Saved Questions',
+    icon: 'bookmark',
+    route: 'SavedQuestionsScreen',
+  },
+  {
     name: 'Help & Support',
     icon: 'support-agent',
     route: 'SupportChatScreen',

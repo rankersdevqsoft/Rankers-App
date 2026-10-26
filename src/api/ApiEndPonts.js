@@ -268,6 +268,31 @@ export const API_END_POINTS = {
     KEY: 'getPyqResultById',
   },
 
+  // ================= SAVED QUESTIONS =================
+  getUserSavedQuestions: {
+    END_POINT: 'user/pyq/saved',
+    TYPE: 'GET',
+    KEY: 'getUserSavedQuestions',
+  },
+
+  getUserSavedQuestionIds: {
+    END_POINT: 'user/pyq/saved-ids',
+    TYPE: 'GET',
+    KEY: 'getUserSavedQuestionIds',
+  },
+
+  toggleSaveQuestion: {
+    END_POINT: 'user/pyq/save/:questionId',
+    TYPE: 'POST',
+    KEY: 'toggleSaveQuestion',
+  },
+
+  removeSavedQuestion: {
+    END_POINT: 'user/pyq/save/:questionId',
+    TYPE: 'DELETE',
+    KEY: 'removeSavedQuestion',
+  },
+
   getDoctorAllPYQ: {
     END_POINT: 'doctor/pyq/all',
     TYPE: 'GET',

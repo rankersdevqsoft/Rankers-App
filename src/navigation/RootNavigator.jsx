@@ -1,4 +1,5 @@
 import React, {
+  useCallback,
   useEffect,
   useState,
 } from 'react';
@@ -24,6 +25,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 import ComingSoonScreen from '../screens/ComingSoonScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import SupportChatScreen from '../screens/SupportChatScreen';
+import SavedQuestionsScreen from '../screens/SavedQuestionsScreen';
 
 import {
   useTheme,
@@ -68,17 +70,8 @@ const RootNavigator = () => {
   // CHECK AUTH
   // ===================================================
 
-  useEffect(() => {
-
-    checkAuth();
-
-  }, []);
-
-
-  const checkAuth = async () => {
-
+  const checkAuth = useCallback(async () => {
     try {
-
       const accessToken =
         await AsyncStorage.getItem(
           'accessToken',
@@ -110,10 +103,12 @@ const RootNavigator = () => {
 
     } finally {
       setCheckingAuth(false);
-
     }
+  }, [dispatch]);
 
-  };
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
 
 
   if (checkingAuth) {
@@ -253,6 +248,14 @@ const RootNavigator = () => {
       <Stack.Screen
         name="SupportChatScreen"
         component={SupportChatScreen}
+      />
+
+      {/* =============================================
+          SAVED QUESTIONS
+      ============================================= */}
+      <Stack.Screen
+        name="SavedQuestionsScreen"
+        component={SavedQuestionsScreen}
       />
 
     </Stack.Navigator>

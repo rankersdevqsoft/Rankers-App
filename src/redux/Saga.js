@@ -72,6 +72,7 @@ const fetchApiData = async payload => {
         response =
           await serverCommunicationService.getDataToServer({
             endPoint: finalEndPoint,
+            params: payload?.params,
           });
 
         console.log(

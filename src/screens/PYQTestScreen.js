@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import { httpRequest } from '../redux/Action';
@@ -25,6 +27,8 @@ const PYQTestScreen = ({ route, navigation }) => {
 
   const dispatch = useDispatch();
   const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
 
   // --- Theme initialization ---
   const { theme } = useTheme();
@@ -49,6 +53,76 @@ const PYQTestScreen = ({ route, navigation }) => {
   const testStartTimeRef = useRef(null);
   const paletteScrollRef = useRef(null);
   const dotLayoutsRef = useRef({});
+  const savedIdsFetchedRef = useRef(false);
+  const testKey = `${type}:${value}`;
+  const hasInitializedRef = useRef(null);
+
+  // --- Saved question states ---
+  const [savedIds, setSavedIds] = useState(new Set());
+  const [savingQuestionId, setSavingQuestionId] = useState(null);
+
+  // Fetch saved question IDs for the user (only once per mount)
+  useEffect(() => {
+    if (savedIdsFetchedRef.current) return;
+    savedIdsFetchedRef.current = true;
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getUserSavedQuestionIds.KEY,
+        onSuccess: (res) => {
+          const ids = res?.data?.ids || res?.ids;
+          if (Array.isArray(ids)) {
+            setSavedIds(new Set(ids.map((id) => String(id))));
+          }
+        },
+        onError: (err) => {
+          console.log('Failed to fetch saved question IDs:', err);
+        },
+      }),
+    );
+  }, [dispatch]);
+
+  const handleToggleSave = (questionId) => {
+    if (!questionId || savingQuestionId) return;
+    const qIdStr = String(questionId);
+    const wasSaved = savedIds.has(qIdStr);
+
+    // Optimistic update
+    setSavedIds((prev) => {
+      const next = new Set(prev);
+      if (wasSaved) next.delete(qIdStr);
+      else next.add(qIdStr);
+      return next;
+    });
+    setSavingQuestionId(questionId);
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.toggleSaveQuestion.KEY,
+        params: { questionId },
+        onSuccess: (res) => {
+          setSavingQuestionId(null);
+          const isNowSaved = res?.data?.isSaved ?? !wasSaved;
+          toastRef.current?.success(
+            isNowSaved
+              ? 'Question saved to your collection'
+              : 'Question removed from saved',
+          );
+        },
+        onError: () => {
+          setSavingQuestionId(null);
+          // Revert on error
+          setSavedIds((prev) => {
+            const next = new Set(prev);
+            if (wasSaved) next.add(qIdStr);
+            else next.delete(qIdStr);
+            return next;
+          });
+          toastRef.current?.error('Failed to update saved question');
+        },
+      }),
+    );
+  };
 
   const handleDotLayout = (index) => (e) => {
     const { x } = e.nativeEvent.layout;
@@ -64,6 +138,12 @@ const PYQTestScreen = ({ route, navigation }) => {
   }, [currentIndex]);
 
   useEffect(() => {
+    // Prevent duplicate initialization or re-runs when test is already loaded
+    if (hasInitializedRef.current === testKey) {
+      return;
+    }
+    hasInitializedRef.current = testKey;
+
     setQuestions([]);
     setCurrentIndex(0);
     setAnswers({});
@@ -87,7 +167,7 @@ const PYQTestScreen = ({ route, navigation }) => {
               rawData = await decryptPYQPayload(res.data);
             } catch (err) {
               console.log('❌ PYQ DECRYPT ERROR (full):', err);
-              toast.error('Unable to decrypt questions. Please try again.');
+              toastRef.current?.error('Unable to decrypt questions. Please try again.');
               setLoading(false);
               return;
             }
@@ -128,16 +208,24 @@ const PYQTestScreen = ({ route, navigation }) => {
           setQuestions(dynamicQuestions);
           setLoading(false);
         },
-        onError: (err) => {
-          toast.error('Failed to load questions. Please try again later.');
+        onError: () => {
+          toastRef.current?.error('Failed to load questions. Please try again later.');
           setLoading(false);
         },
       }),
     );
-  }, [year, topic]);
+  }, [testKey, year, topic, dispatch]);
 
   const currentQuestion = questions[currentIndex];
   const userSelection = answers[currentIndex];
+  const isCurrentSaved = Boolean(
+    currentQuestion &&
+      savedIds.has(String(currentQuestion.id || currentQuestion._id)),
+  );
+  const isCurrentSaving = Boolean(
+    currentQuestion &&
+      savingQuestionId === (currentQuestion.id || currentQuestion._id),
+  );
 
   const handleSelection = (selectedOpt) => {
     if (userSelection) return;
@@ -425,8 +513,46 @@ const PYQTestScreen = ({ route, navigation }) => {
 
         <View style={styles.questionCard}>
           <View style={styles.questionHeader}>
-            <Text style={styles.questionNumber}>#{currentIndex + 1}</Text>
-            <Text style={styles.questionText}>{currentQuestion?.question}</Text>
+            <View style={styles.questionHeaderLeft}>
+              <Text style={styles.questionNumber}>#{currentIndex + 1}</Text>
+              <Text style={styles.questionText}>{currentQuestion?.question}</Text>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() =>
+                handleToggleSave(currentQuestion?.id || currentQuestion?._id)
+              }
+              disabled={isCurrentSaving}
+              style={[
+                styles.saveButton,
+                isCurrentSaved && styles.saveButtonActive,
+              ]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {isCurrentSaving ? (
+                <ActivityIndicator
+                  size="small"
+                  color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
+                />
+              ) : (
+                <>
+                  <MaterialIcons
+                    name={isCurrentSaved ? 'bookmark' : 'bookmark-border'}
+                    size={18}
+                    color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
+                  />
+                  <Text
+                    style={[
+                      styles.saveButtonText,
+                      isCurrentSaved && styles.saveButtonTextActive,
+                    ]}
+                  >
+                    {isCurrentSaved ? 'Saved' : 'Save'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
 
           <View style={styles.optionsContainer}>
@@ -734,7 +860,42 @@ const createStyles = (isDark) => StyleSheet.create({
   questionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
     marginBottom: 22,
+    gap: 8,
+  },
+
+  questionHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+
+  saveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: isDark ? '#334155' : '#e2e8f0',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
+    gap: 4,
+  },
+
+  saveButtonActive: {
+    borderColor: '#6366f1',
+    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff',
+  },
+
+  saveButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: isDark ? '#94a3b8' : '#64748b',
+  },
+
+  saveButtonTextActive: {
+    color: '#6366f1',
   },
 
   questionNumber: {
