@@ -359,17 +359,17 @@ export const API_END_POINTS = {
   },
 
   getUserTickets: {
-    END_POINT: '/chat/tickets',
+    END_POINT: 'chat/tickets',
     TYPE: 'GET',
     KEY: 'getUserTickets',
   },
   createTicket: {
-    END_POINT: '/chat/tickets',
+    END_POINT: 'chat/tickets',
     TYPE: 'POST',
     KEY: 'createTicket',
   },
   getTicketMessages: {
-    END_POINT: '/chat/tickets/:ticketId/messages',
+    END_POINT: 'chat/tickets/:ticketId/messages',
     TYPE: 'GET',
     KEY: 'getTicketMessages',
   },
