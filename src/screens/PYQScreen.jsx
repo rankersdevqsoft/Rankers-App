@@ -199,7 +199,7 @@ const PYQScreen = () => {
               name="arrow-back"
               size={20}
               color={isDark ? '#f8fafc' : '#0f172a'}
-            />
+            /> 
           </TouchableOpacity>
           <View style={styles.mainTitleRow}>
             <MaterialIcons
@@ -551,6 +551,7 @@ const createStyles = isDark =>
       borderColor: isDark ? '#334155' : '#e2e8f0',
       alignItems: 'center',
       justifyContent: 'center',
+      marginRight: 10,
     },
 
     headerSpacer: {

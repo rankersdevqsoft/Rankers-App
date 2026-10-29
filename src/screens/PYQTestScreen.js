@@ -17,6 +17,7 @@ import { useToast } from '../components/GlobalToast';
 import { decryptPYQPayload } from '../utils/DecryptPYQ';
 import { useTheme } from '../context/ThemeContext'; 
 import NEETLoader from '../components/NEETLoader';
+import AutoImage from '../components/AutoImage';
 
 const PYQTestScreen = ({ route, navigation }) => {
   const { type = 'year', value = '' } = route?.params || {};
@@ -202,7 +203,8 @@ const PYQTestScreen = ({ route, navigation }) => {
               : [],
             correctAnswer: item.correctAnswer,
             explanation: item.explanation || 'No explanation provided.',
-            explanationImage: item.explanationImage || '',
+            questionImage: item.questionImage || item.image || '',
+            explanationImage: item.explanationImage || item.explanationImg || '',
           }));
 
           setQuestions(dynamicQuestions);
@@ -555,6 +557,10 @@ const PYQTestScreen = ({ route, navigation }) => {
             </TouchableOpacity>
           </View>
 
+          {Boolean(currentQuestion?.questionImage) && (
+            <AutoImage uri={currentQuestion.questionImage} />
+          )}
+
           <View style={styles.optionsContainer}>
             {currentQuestion?.options?.map((option, index) => {
               const isCorrect = option === currentQuestion.correctAnswer;
@@ -605,6 +611,9 @@ const PYQTestScreen = ({ route, navigation }) => {
             <Text style={styles.explanationText}>
               {currentQuestion?.explanation}
             </Text>
+            {Boolean(currentQuestion?.explanationImage) && (
+              <AutoImage uri={currentQuestion.explanationImage} />
+            )}
           </View>
         )}
       </ScrollView>
