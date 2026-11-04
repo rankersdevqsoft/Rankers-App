@@ -18,6 +18,7 @@ import { decryptPYQPayload } from '../utils/DecryptPYQ';
 import { useTheme } from '../context/ThemeContext'; 
 import NEETLoader from '../components/NEETLoader';
 import AutoImage from '../components/AutoImage';
+import { markSolved, resetLocalProgress } from '../utils/pyqStorage';
 
 const PYQTestScreen = ({ route, navigation }) => {
   const { type = 'year', value = '' } = route?.params || {};
@@ -208,7 +209,50 @@ const PYQTestScreen = ({ route, navigation }) => {
           }));
 
           setQuestions(dynamicQuestions);
-          setLoading(false);
+
+          // 🔄 Fetch Saved Draft Progress from DB (Web Parity)
+          dispatch(
+            httpRequest({
+              key: API_END_POINTS.getPyqProgress.KEY,
+              params: { year, topic },
+              onSuccess: (progRes) => {
+                const dbProgress = progRes?.data;
+                if (
+                  dbProgress &&
+                  dbProgress.answers &&
+                  typeof dbProgress.answers === 'object' &&
+                  Object.keys(dbProgress.answers).length > 0
+                ) {
+                  setAnswers(dbProgress.answers);
+
+                  // Continue par pehle se solved questions skip karke pehle unsolved question se resume ho
+                  let resumeIdx = Number(dbProgress.currentIndex) || 0;
+                  if (dbProgress.answers[resumeIdx] !== undefined) {
+                    const firstUnsolved = dynamicQuestions.findIndex(
+                      (_, idx) => dbProgress.answers[idx] === undefined
+                    );
+                    if (firstUnsolved !== -1) {
+                      resumeIdx = firstUnsolved;
+                    }
+                  }
+
+                  const targetIdx = Math.min(
+                    Math.max(0, resumeIdx),
+                    Math.max(0, dynamicQuestions.length - 1)
+                  );
+                  setCurrentIndex(targetIdx);
+
+                  if (dbProgress.startTime) {
+                    testStartTimeRef.current = dbProgress.startTime;
+                  }
+                }
+                setLoading(false);
+              },
+              onError: () => {
+                setLoading(false);
+              },
+            })
+          );
         },
         onError: () => {
           toastRef.current?.error('Failed to load questions. Please try again later.');
@@ -231,18 +275,96 @@ const PYQTestScreen = ({ route, navigation }) => {
 
   const handleSelection = (selectedOpt) => {
     if (userSelection) return;
-    setAnswers((prev) => ({ ...prev, [currentIndex]: selectedOpt }));
+    const nextAnswers = { ...answers, [currentIndex]: selectedOpt };
+    setAnswers(nextAnswers);
+
+    // Save to local cache
+    const qId = currentQuestion?.id || currentQuestion?._id;
+    if (qId) {
+      markSolved(type, value, qId);
+    }
+
+    // Auto-save to Backend MongoDB (Web Parity)
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.savePyqProgress.KEY,
+        data: {
+          year,
+          topic,
+          answers: nextAnswers,
+          currentIndex,
+          startTime: testStartTimeRef.current,
+          totalQuestions: questions.length,
+        },
+        onError: (err) => {
+          console.log('Failed to auto-save PYQ progress:', err);
+        },
+      })
+    );
   };
 
   const handleNext = () => {
-    if (currentIndex < questions.length - 1) setCurrentIndex(currentIndex + 1);
+    if (currentIndex < questions.length - 1) {
+      const nextIdx = currentIndex + 1;
+      setCurrentIndex(nextIdx);
+      if (Object.keys(answers).length > 0) {
+        dispatch(
+          httpRequest({
+            key: API_END_POINTS.savePyqProgress.KEY,
+            data: {
+              year,
+              topic,
+              answers,
+              currentIndex: nextIdx,
+              startTime: testStartTimeRef.current,
+              totalQuestions: questions.length,
+            },
+          })
+        );
+      }
+    }
   };
 
   const handlePrevious = () => {
-    if (currentIndex > 0) setCurrentIndex(currentIndex - 1);
+    if (currentIndex > 0) {
+      const prevIdx = currentIndex - 1;
+      setCurrentIndex(prevIdx);
+      if (Object.keys(answers).length > 0) {
+        dispatch(
+          httpRequest({
+            key: API_END_POINTS.savePyqProgress.KEY,
+            data: {
+              year,
+              topic,
+              answers,
+              currentIndex: prevIdx,
+              startTime: testStartTimeRef.current,
+              totalQuestions: questions.length,
+            },
+          })
+        );
+      }
+    }
   };
 
-  const goToQuestion = (index) => setCurrentIndex(index);
+  const goToQuestion = (index) => {
+    setCurrentIndex(index);
+    if (Object.keys(answers).length > 0) {
+      dispatch(
+        httpRequest({
+          key: API_END_POINTS.savePyqProgress.KEY,
+          data: {
+            year,
+            topic,
+            answers,
+            currentIndex: index,
+            startTime: testStartTimeRef.current,
+            totalQuestions: questions.length,
+          },
+        })
+      );
+    }
+  };
 
   const calculateScore = () => {
     let right = 0;
@@ -291,6 +413,7 @@ const PYQTestScreen = ({ route, navigation }) => {
         onSuccess: (res) => {
           setServerResultData(res?.data || null);
           setIsSubmitting(false);
+          resetLocalProgress(type, value);
         },
         onError: (err) => {
           setSubmitError(true);
@@ -382,6 +505,14 @@ const PYQTestScreen = ({ route, navigation }) => {
                   setCurrentIndex(0);
                   setAnswers({});
                   setServerResultData(null);
+                  resetLocalProgress(type, value);
+                  dispatch(
+                    httpRequest({
+                      key: API_END_POINTS.deletePyqProgress.KEY,
+                      params: { year, topic },
+                      data: { year, topic },
+                    })
+                  );
                   testStartTimeRef.current = Date.now();
                 }}
               >

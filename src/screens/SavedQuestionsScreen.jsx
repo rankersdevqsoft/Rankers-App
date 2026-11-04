@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   RefreshControl,
@@ -20,6 +19,7 @@ import { httpRequest } from '../redux/Action';
 import { useToast } from '../components/GlobalToast';
 import { useTheme } from '../context/ThemeContext';
 import NEETLoader from '../components/NEETLoader';
+import ConfirmModal from '../components/ConfirmModal';
 import { trackClick } from '../utils/trackClick';
 
 const SavedQuestionsScreen = ({ navigation }) => {
@@ -39,6 +39,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
   const [selectedYear, setSelectedYear] = useState('All');
   const [revealedSolutions, setRevealedSolutions] = useState(new Set());
   const [removingId, setRemovingId] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const fetchSavedQuestions = useCallback(
     (isPullToRefresh = false) => {
@@ -112,18 +113,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
   };
 
   const confirmRemove = (questionId) => {
-    Alert.alert(
-      'Remove Question',
-      'Are you sure you want to remove this question from your saved collection?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => performRemove(questionId),
-        },
-      ],
-    );
+    setConfirmDeleteId(questionId);
   };
 
   const toggleSolution = (qId) => {
@@ -628,6 +618,27 @@ const SavedQuestionsScreen = ({ navigation }) => {
             colors={[theme.primary]}
           />
         }
+      />
+
+      {/* REMOVE QUESTION CONFIRMATION MODAL */}
+      <ConfirmModal
+        visible={Boolean(confirmDeleteId)}
+        title="Remove Saved Question"
+        description="Are you sure you want to remove this question from your saved collection?"
+        icon="bookmark-remove"
+        iconColor="#EF4444"
+        confirmText="Remove"
+        confirmButtonColor="#EF4444"
+        cancelText="Cancel"
+        loading={Boolean(removingId && removingId === confirmDeleteId)}
+        onConfirm={() => {
+          const qId = confirmDeleteId;
+          setConfirmDeleteId(null);
+          if (qId) performRemove(qId);
+        }}
+        onCancel={() => {
+          if (!removingId) setConfirmDeleteId(null);
+        }}
       />
     </SafeAreaView>
   );

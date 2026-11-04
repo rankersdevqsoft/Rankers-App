@@ -268,6 +268,31 @@ export const API_END_POINTS = {
     KEY: 'getPyqResultById',
   },
 
+  // ================= PYQ PROGRESS (WEB PARITY) =================
+  savePyqProgress: {
+    END_POINT: 'user/pyq/progress',
+    TYPE: 'POST',
+    KEY: 'savePyqProgress',
+  },
+
+  getPyqProgress: {
+    END_POINT: 'user/pyq/progress',
+    TYPE: 'GET',
+    KEY: 'getPyqProgress',
+  },
+
+  getAllPyqProgress: {
+    END_POINT: 'user/pyq/all-progress',
+    TYPE: 'GET',
+    KEY: 'getAllPyqProgress',
+  },
+
+  deletePyqProgress: {
+    END_POINT: 'user/pyq/progress',
+    TYPE: 'DELETE',
+    KEY: 'deletePyqProgress',
+  },
+
   // ================= SAVED QUESTIONS =================
   getUserSavedQuestions: {
     END_POINT: 'user/pyq/saved',
