@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import {
   FlatList,
   StyleSheet,
@@ -19,6 +19,7 @@ import { decryptPYQPayload } from '../utils/DecryptPYQ';
 import NEETLoader from '../components/NEETLoader';
 import PYQYearCard from '../components/PYQYearCard';
 import ConfirmModal from '../components/ConfirmModal';
+import Pagination from '../components/Pagination';
 import { getSolvedCount, resetLocalProgress } from '../utils/pyqStorage';
 
 const PYQScreen = () => {
@@ -39,6 +40,8 @@ const PYQScreen = () => {
   // --- UI States ---
   const [filterMode, setFilterMode] = useState('year'); // 'year' | 'topic'
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const listRef = useRef(null);
 
   // --- Progress State (Synchronized with Backend MongoDB & Local Fallback) ---
   // Format: { "year_2017": { solved, remaining, total }, "year_2016": { ... } }
@@ -203,6 +206,33 @@ const PYQScreen = () => {
     if (!search) return source;
     return source.filter((item) => item.toLowerCase().includes(search));
   }, [filterMode, years, topics, searchQuery]);
+
+  // 📄 Pagination Calculations (10 items per page)
+  const ITEMS_PER_PAGE = 10;
+  const totalItems = filteredItems.length;
+  const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
+
+  // Reset to page 1 whenever filters or search query change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterMode, searchQuery]);
+
+  // If current page is out of bounds, adjust
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedItems = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredItems.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredItems, currentPage]);
+
+  const handlePageChange = (newPage) => {
+    setCurrentPage(newPage);
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
 
   const handleFilterMode = (mode) => {
     setFilterMode(mode);
@@ -434,11 +464,23 @@ const PYQScreen = () => {
         </View>
       ) : (
         <FlatList
-          data={filteredItems}
+          ref={listRef}
+          data={paginatedItems}
           keyExtractor={(item) => String(item)}
           renderItem={renderCard}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
+          ListFooterComponent={
+            totalItems > ITEMS_PER_PAGE ? (
+              <Pagination
+                currentPage={currentPage}
+                totalItems={totalItems}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={handlePageChange}
+                itemLabel={filterMode === 'year' ? 'years' : 'topics'}
+              />
+            ) : null
+          }
         />
       )}
 

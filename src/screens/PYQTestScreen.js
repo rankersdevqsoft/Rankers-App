@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +19,7 @@ import { decryptPYQPayload } from '../utils/DecryptPYQ';
 import { useTheme } from '../context/ThemeContext'; 
 import NEETLoader from '../components/NEETLoader';
 import AutoImage from '../components/AutoImage';
+import PYQLeaveModal from '../components/PYQLeaveModal';
 import { markSolved, resetLocalProgress } from '../utils/pyqStorage';
 
 const PYQTestScreen = ({ route, navigation }) => {
@@ -51,6 +53,11 @@ const PYQTestScreen = ({ route, navigation }) => {
   const [submitError, setSubmitError] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [serverResultData, setServerResultData] = useState(null);
+
+  // --- Leave confirmation modal states ---
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [isSavingLeave, setIsSavingLeave] = useState(false);
+  const [isDiscardingLeave, setIsDiscardingLeave] = useState(false);
 
   const testStartTimeRef = useRef(null);
   const paletteScrollRef = useRef(null);
@@ -121,6 +128,87 @@ const PYQTestScreen = ({ route, navigation }) => {
             return next;
           });
           toastRef.current?.error('Failed to update saved question');
+        },
+      }),
+    );
+  };
+
+  // --- Back / Leave Confirmation Logic (Web Parity) ---
+  const handleBackPress = useCallback(() => {
+    const attempted = Object.keys(answers).length;
+    if (attempted > 0 && !showResult) {
+      setShowLeaveModal(true);
+      return true;
+    }
+    navigation.goBack();
+    return true;
+  }, [answers, showResult, navigation]);
+
+  useEffect(() => {
+    const onHardwareBack = () => {
+      const attempted = Object.keys(answers).length;
+      if (attempted > 0 && !showResult) {
+        setShowLeaveModal(true);
+        return true;
+      }
+      return false;
+    };
+
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      onHardwareBack,
+    );
+    return () => subscription.remove();
+  }, [answers, showResult]);
+
+  const handleResume = () => {
+    setShowLeaveModal(false);
+  };
+
+  const handleSaveAndLeave = () => {
+    setIsSavingLeave(true);
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.savePyqProgress.KEY,
+        data: {
+          year,
+          topic,
+          answers,
+          currentIndex,
+          startTime: testStartTimeRef.current,
+          totalQuestions: questions.length,
+        },
+        onSuccess: () => {
+          setIsSavingLeave(false);
+          setShowLeaveModal(false);
+          navigation.goBack();
+        },
+        onError: () => {
+          setIsSavingLeave(false);
+          setShowLeaveModal(false);
+          navigation.goBack();
+        },
+      }),
+    );
+  };
+
+  const handleDiscardAndLeave = () => {
+    setIsDiscardingLeave(true);
+    resetLocalProgress(type, value);
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.deletePyqProgress.KEY,
+        params: { year, topic },
+        data: { year, topic },
+        onSuccess: () => {
+          setIsDiscardingLeave(false);
+          setShowLeaveModal(false);
+          navigation.goBack();
+        },
+        onError: () => {
+          setIsDiscardingLeave(false);
+          setShowLeaveModal(false);
+          navigation.goBack();
         },
       }),
     );
@@ -550,7 +638,7 @@ const PYQTestScreen = ({ route, navigation }) => {
         <TouchableOpacity
           activeOpacity={0.8}
           style={styles.backButton}
-          onPress={() => navigation.goBack()}
+          onPress={handleBackPress}
         >
           <Text style={styles.backButtonText}>←</Text>
         </TouchableOpacity>
@@ -774,6 +862,19 @@ const PYQTestScreen = ({ route, navigation }) => {
           </TouchableOpacity>
         )}
       </View>
+
+      {/* LEAVE TEST CONFIRMATION MODAL */}
+      <PYQLeaveModal
+        visible={showLeaveModal}
+        attemptedCount={Object.keys(answers).length}
+        totalQuestions={questions.length}
+        currentIndex={currentIndex}
+        onResume={handleResume}
+        onSaveAndLeave={handleSaveAndLeave}
+        onDiscardAndLeave={handleDiscardAndLeave}
+        isSaving={isSavingLeave}
+        isDiscarding={isDiscardingLeave}
+      />
     </SafeAreaView>
   );
 };

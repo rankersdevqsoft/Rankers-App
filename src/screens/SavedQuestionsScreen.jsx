@@ -20,6 +20,7 @@ import { useToast } from '../components/GlobalToast';
 import { useTheme } from '../context/ThemeContext';
 import NEETLoader from '../components/NEETLoader';
 import ConfirmModal from '../components/ConfirmModal';
+import Pagination from '../components/Pagination';
 import { trackClick } from '../utils/trackClick';
 
 const SavedQuestionsScreen = ({ navigation }) => {
@@ -40,6 +41,8 @@ const SavedQuestionsScreen = ({ navigation }) => {
   const [revealedSolutions, setRevealedSolutions] = useState(new Set());
   const [removingId, setRemovingId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const listRef = useRef(null);
 
   const fetchSavedQuestions = useCallback(
     (isPullToRefresh = false) => {
@@ -171,6 +174,33 @@ const SavedQuestionsScreen = ({ navigation }) => {
       return matchesSearch && matchesSubject && matchesYear;
     });
   }, [savedQuestions, searchQuery, selectedSubject, selectedYear]);
+
+  // 📄 Pagination Calculations (10 items per page)
+  const ITEMS_PER_PAGE = 10;
+  const totalItems = filteredQuestions.length;
+  const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
+
+  // Reset to page 1 whenever search query or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedSubject, selectedYear]);
+
+  // Clamp current page within bounds
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedQuestions = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredQuestions.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredQuestions, currentPage]);
+
+  const handlePageChange = (newPage) => {
+    setCurrentPage(newPage);
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -401,6 +431,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
     const qId = item._id || item.id;
     const isSolutionRevealed = revealedSolutions.has(qId);
     const isRemoving = removingId === qId;
+    const questionNumber = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
 
     return (
       <View style={styles.questionCard}>
@@ -408,7 +439,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
         <View style={styles.cardHeader}>
           <View style={styles.badgesWrapper}>
             <View style={styles.indexBadge}>
-              <Text style={styles.indexBadgeText}>#{index + 1}</Text>
+              <Text style={styles.indexBadgeText}>#{questionNumber}</Text>
             </View>
 
             {Boolean(item.subject) && (
@@ -601,13 +632,25 @@ const SavedQuestionsScreen = ({ navigation }) => {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <FlatList
-        data={filteredQuestions}
+        ref={listRef}
+        data={paginatedQuestions}
         keyExtractor={(item, index) =>
           item._id || item.id || `saved-q-${index}`
         }
         renderItem={renderQuestionItem}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmptyComponent}
+        ListFooterComponent={
+          totalItems > ITEMS_PER_PAGE ? (
+            <Pagination
+              currentPage={currentPage}
+              totalItems={totalItems}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={handlePageChange}
+              itemLabel="questions"
+            />
+          ) : null
+        }
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={

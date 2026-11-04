@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   ScrollView,
@@ -15,6 +15,7 @@ import { useDispatch } from 'react-redux';
 import { httpRequest } from '../redux/Action';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import NEETLoader from '../components/NEETLoader';
+import Pagination from '../components/Pagination';
 
 const ViewScoreScreen = () => {
   const navigation = useNavigation();
@@ -26,6 +27,8 @@ const ViewScoreScreen = () => {
   const [testList, setTestList] = useState([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const listRef = useRef(null);
 
   // --- Detail States ---
   const [selectedTest, setSelectedTest] = useState(null);
@@ -123,6 +126,30 @@ const ViewScoreScreen = () => {
   };
 
   // ===================================================
+  // 📄 PAGINATION (10 tests per page)
+  // ===================================================
+
+  const ITEMS_PER_PAGE = 10;
+  const totalItems = testList.length;
+  const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
+
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedList = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+    return testList.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [testList, currentPage]);
+
+  const handlePageChange = (newPage) => {
+    setCurrentPage(newPage);
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
+
+  // ===================================================
   // LIST SCREEN
   // ===================================================
 
@@ -130,10 +157,22 @@ const ViewScoreScreen = () => {
     return (
       <SafeAreaView style={styles.container}>
         <FlatList
-          data={testList}
+          ref={listRef}
+          data={paginatedList}
           keyExtractor={(item) => item._id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContainer}
+          ListFooterComponent={
+            totalItems > ITEMS_PER_PAGE ? (
+              <Pagination
+                currentPage={currentPage}
+                totalItems={totalItems}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={handlePageChange}
+                itemLabel="tests"
+              />
+            ) : null
+          }
           ListHeaderComponent={() => (
             <View style={styles.pageHeader}>
               <TouchableOpacity
