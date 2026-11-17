@@ -134,7 +134,7 @@ const RootNavigator = () => {
 
 
   // ===================================================
-  // NAVIGATION
+  // NAVIGATION (Enhanced with smooth native transitions)
   // ===================================================
 
   return (
@@ -147,6 +147,8 @@ const RootNavigator = () => {
       }
       screenOptions={{
         headerShown: false,
+        animation: 'fade_from_bottom',
+        animationDuration: 320,
 
         // ---------------------------------------------
         // THEME

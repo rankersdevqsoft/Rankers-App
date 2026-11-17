@@ -22,6 +22,15 @@ import { useTheme } from '../context/ThemeContext';
 import { ADD_OPTIMISTIC_MESSAGE, CHAT_SEND_MESSAGE } from '../redux/ActionType';
 import { joinTicketRoom, leaveTicketRoom, getSocket } from '../socket/socketManager';
 import { useNavigation } from '@react-navigation/native';
+import {
+  AnimatedScreen,
+  SlideInView,
+  FadeInView,
+  ScaleInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+  useReducedMotion,
+} from '../animations';
 
 const USER_NAME = 'You';
 const SUPPORT_NAME = 'Rankers Assistance';
@@ -498,8 +507,8 @@ const SupportChatScreen = () => {
               backgroundColor: colors.pageBg,
             }}
           >
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <AnimatedPressable
+              scaleTo={0.92}
               onPress={() => navigation.goBack()}
               style={[
                 styles.backButton,
@@ -510,7 +519,7 @@ const SupportChatScreen = () => {
               ]}
             >
               <MaterialIcons name="arrow-back" size={21} color={colors.text} />
-            </TouchableOpacity>
+            </AnimatedPressable>
 
             <Text
               style={{
@@ -523,6 +532,83 @@ const SupportChatScreen = () => {
             </Text>
 
             <View style={styles.headerSpacer} />
+          </View>
+        )}
+
+        {/* ============ TAB BAR ============ */}
+        {!mobileChatOpen && (
+          <View
+            style={{
+              flexDirection: 'row',
+              paddingHorizontal: 16,
+              paddingTop: 10,
+              paddingBottom: 6,
+              gap: 10,
+            }}
+          >
+            <AnimatedPressable
+              scaleTo={0.96}
+              onPress={() => setActiveTab('chat')}
+              style={{
+                flex: 1,
+                paddingVertical: 10,
+                borderRadius: 12,
+                backgroundColor: activeTab === 'chat' ? colors.primary : colors.cardBg,
+                borderWidth: 1,
+                borderColor: activeTab === 'chat' ? colors.primary : colors.border,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <MaterialIcons
+                name="support-agent"
+                size={18}
+                color={activeTab === 'chat' ? colors.buttonText : colors.textSecondary}
+              />
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: '700',
+                  color: activeTab === 'chat' ? colors.buttonText : colors.textSecondary,
+                }}
+              >
+                Live Support
+              </Text>
+            </AnimatedPressable>
+
+            <AnimatedPressable
+              scaleTo={0.96}
+              onPress={() => setActiveTab('faqs')}
+              style={{
+                flex: 1,
+                paddingVertical: 10,
+                borderRadius: 12,
+                backgroundColor: activeTab === 'faqs' ? colors.primary : colors.cardBg,
+                borderWidth: 1,
+                borderColor: activeTab === 'faqs' ? colors.primary : colors.border,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <MaterialIcons
+                name="help-outline"
+                size={18}
+                color={activeTab === 'faqs' ? colors.buttonText : colors.textSecondary}
+              />
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: '700',
+                  color: activeTab === 'faqs' ? colors.buttonText : colors.textSecondary,
+                }}
+              >
+                FAQs
+              </Text>
+            </AnimatedPressable>
           </View>
         )}
 
@@ -1124,25 +1210,27 @@ const SupportChatScreen = () => {
                       </View>
                     </TouchableOpacity>
                     {isOpen && (
-                      <View
-                        style={{
-                          padding: 16,
-                          paddingTop: 0,
-                          borderTopWidth: 1,
-                          borderTopColor: colors.border,
-                        }}
-                      >
-                        <Text
+                      <FadeInView duration={220}>
+                        <View
                           style={{
-                            fontSize: 13,
-                            color: colors.textSecondary,
-                            lineHeight: 20,
-                            marginTop: 12,
+                            padding: 16,
+                            paddingTop: 0,
+                            borderTopWidth: 1,
+                            borderTopColor: colors.border,
                           }}
                         >
-                          {faq.answer}
-                        </Text>
-                      </View>
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              color: colors.textSecondary,
+                              lineHeight: 20,
+                              marginTop: 12,
+                            }}
+                          >
+                            {faq.answer}
+                          </Text>
+                        </View>
+                      </FadeInView>
                     )}
                   </View>
                 );
@@ -1281,7 +1369,8 @@ const SupportChatScreen = () => {
               />
 
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 20 }}>
-                <TouchableOpacity
+                <AnimatedPressable
+                  scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
                   onPress={() => setShowNewTicketModal(false)}
                   style={{
                     flex: 1,
@@ -1300,8 +1389,9 @@ const SupportChatScreen = () => {
                   >
                     Cancel
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
+                </AnimatedPressable>
+                <AnimatedPressable
+                  scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
                   onPress={handleCreateNewTicket}
                   disabled={creatingTicket}
                   style={{
@@ -1322,7 +1412,7 @@ const SupportChatScreen = () => {
                   >
                     {creatingTicket ? 'Creating...' : 'Create Ticket'}
                   </Text>
-                </TouchableOpacity>
+                </AnimatedPressable>
               </View>
             </KeyboardAvoidingView>
           </View>

@@ -22,6 +22,13 @@ import NEETLoader from '../components/NEETLoader';
 import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import { trackClick } from '../utils/trackClick';
+import {
+  AnimatedScreen,
+  SlideInView,
+  FadeInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+} from '../animations';
 
 const SavedQuestionsScreen = ({ navigation }) => {
   const { theme } = useTheme();
@@ -212,14 +219,14 @@ const SavedQuestionsScreen = ({ navigation }) => {
     <View style={styles.headerContainer}>
       {/* Top Bar */}
       <View style={styles.topBar}>
-        <TouchableOpacity
+        <AnimatedPressable
           style={styles.backButton}
-          activeOpacity={0.7}
+          scaleTo={0.92}
           onPress={() => navigation.goBack()}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <MaterialIcons name="arrow-back" size={24} color={theme.text} />
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         <View style={styles.titleWrapper}>
           <Text style={styles.screenTitle}>Saved Questions</Text>
@@ -228,9 +235,9 @@ const SavedQuestionsScreen = ({ navigation }) => {
           </Text>
         </View>
 
-        <TouchableOpacity
+        <AnimatedPressable
           style={styles.refreshIconButton}
-          activeOpacity={0.7}
+          scaleTo={0.92}
           onPress={handleRefresh}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
@@ -239,7 +246,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
             size={22}
             color={theme.textSecondary}
           />
-        </TouchableOpacity>
+        </AnimatedPressable>
       </View>
 
       {/* Stats Counter Pill */}
@@ -433,7 +440,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
     const isRemoving = removingId === qId;
     const questionNumber = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
 
-    return (
+    const card = (
       <View style={styles.questionCard}>
         {/* Card Header */}
         <View style={styles.cardHeader}>
@@ -468,9 +475,9 @@ const SavedQuestionsScreen = ({ navigation }) => {
           </View>
 
           {/* Remove Bookmark Button */}
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.removeButton}
-            activeOpacity={0.7}
+            scaleTo={0.9}
             disabled={isRemoving}
             onPress={() => confirmRemove(qId)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -484,7 +491,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
                 color={theme.danger}
               />
             )}
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
 
         {/* Question Text */}
@@ -566,9 +573,9 @@ const SavedQuestionsScreen = ({ navigation }) => {
         )}
 
         {/* Solution & Explanation Accordion Toggle */}
-        <TouchableOpacity
+        <AnimatedPressable
           style={styles.solutionToggleBtn}
-          activeOpacity={0.7}
+          scaleTo={0.985}
           onPress={() => toggleSolution(qId)}
         >
           <MaterialIcons
@@ -588,35 +595,52 @@ const SavedQuestionsScreen = ({ navigation }) => {
             size={20}
             color={theme.primary}
           />
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         {/* Expanded Solution Section */}
         {isSolutionRevealed && (
-          <View style={styles.solutionBox}>
-            <View style={styles.solutionHeader}>
-              <Text style={styles.solutionHeaderLabel}>Correct Answer:</Text>
-              <Text style={styles.solutionHeaderValue}>
-                {item.correctAnswer || 'Not specified'}
-              </Text>
-            </View>
-
-            {Boolean(item.explanation) && (
-              <Text style={styles.explanationText}>{item.explanation}</Text>
-            )}
-
-            {Boolean(item.explanationImage) && (
-              <View style={styles.imageContainer}>
-                <Image
-                  source={{ uri: item.explanationImage }}
-                  style={styles.questionImage}
-                  resizeMode="contain"
-                />
+          <FadeInView duration={220}>
+            <View style={styles.solutionBox}>
+              <View style={styles.solutionHeader}>
+                <Text style={styles.solutionHeaderLabel}>Correct Answer:</Text>
+                <Text style={styles.solutionHeaderValue}>
+                  {item.correctAnswer || 'Not specified'}
+                </Text>
               </View>
-            )}
-          </View>
+
+              {Boolean(item.explanation) && (
+                <Text style={styles.explanationText}>{item.explanation}</Text>
+              )}
+
+              {Boolean(item.explanationImage) && (
+                <View style={styles.imageContainer}>
+                  <Image
+                    source={{ uri: item.explanationImage }}
+                    style={styles.questionImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              )}
+            </View>
+          </FadeInView>
         )}
       </View>
     );
+
+    if (index < 8) {
+      return (
+        <SlideInView
+          key={qId}
+          from="bottom"
+          distance={12}
+          delay={index * 45}
+          duration={ANIMATION_CONFIG.duration.quick}
+        >
+          {card}
+        </SlideInView>
+      );
+    }
+    return card;
   };
 
   if (loading && !refreshing) {
@@ -631,58 +655,60 @@ const SavedQuestionsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <FlatList
-        ref={listRef}
-        data={paginatedQuestions}
-        keyExtractor={(item, index) =>
-          item._id || item.id || `saved-q-${index}`
-        }
-        renderItem={renderQuestionItem}
-        ListHeaderComponent={renderHeader}
-        ListEmptyComponent={renderEmptyComponent}
-        ListFooterComponent={
-          totalItems > ITEMS_PER_PAGE ? (
-            <Pagination
-              currentPage={currentPage}
-              totalItems={totalItems}
-              itemsPerPage={ITEMS_PER_PAGE}
-              onPageChange={handlePageChange}
-              itemLabel="questions"
+      <AnimatedScreen>
+        <FlatList
+          ref={listRef}
+          data={paginatedQuestions}
+          keyExtractor={(item, index) =>
+            item._id || item.id || `saved-q-${index}`
+          }
+          renderItem={renderQuestionItem}
+          ListHeaderComponent={renderHeader}
+          ListEmptyComponent={renderEmptyComponent}
+          ListFooterComponent={
+            totalItems > ITEMS_PER_PAGE ? (
+              <Pagination
+                currentPage={currentPage}
+                totalItems={totalItems}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={handlePageChange}
+                itemLabel="questions"
+              />
+            ) : null
+          }
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={theme.primary}
+              colors={[theme.primary]}
             />
-          ) : null
-        }
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={theme.primary}
-            colors={[theme.primary]}
-          />
-        }
-      />
+          }
+        />
 
-      {/* REMOVE QUESTION CONFIRMATION MODAL */}
-      <ConfirmModal
-        visible={Boolean(confirmDeleteId)}
-        title="Remove Saved Question"
-        description="Are you sure you want to remove this question from your saved collection?"
-        icon="bookmark-remove"
-        iconColor="#EF4444"
-        confirmText="Remove"
-        confirmButtonColor="#EF4444"
-        cancelText="Cancel"
-        loading={Boolean(removingId && removingId === confirmDeleteId)}
-        onConfirm={() => {
-          const qId = confirmDeleteId;
-          setConfirmDeleteId(null);
-          if (qId) performRemove(qId);
-        }}
-        onCancel={() => {
-          if (!removingId) setConfirmDeleteId(null);
-        }}
-      />
+        {/* REMOVE QUESTION CONFIRMATION MODAL */}
+        <ConfirmModal
+          visible={Boolean(confirmDeleteId)}
+          title="Remove Saved Question"
+          description="Are you sure you want to remove this question from your saved collection?"
+          icon="bookmark-remove"
+          iconColor="#EF4444"
+          confirmText="Remove"
+          confirmButtonColor="#EF4444"
+          cancelText="Cancel"
+          loading={Boolean(removingId && removingId === confirmDeleteId)}
+          onConfirm={() => {
+            const qId = confirmDeleteId;
+            setConfirmDeleteId(null);
+            if (qId) performRemove(qId);
+          }}
+          onCancel={() => {
+            if (!removingId) setConfirmDeleteId(null);
+          }}
+        />
+      </AnimatedScreen>
     </SafeAreaView>
   );
 };

@@ -21,6 +21,7 @@ import { API_END_POINTS } from '../../api/ApiEndPonts';
 
 import { useToast } from '../../components/GlobalToast';
 import { syncFcmToken } from '../../services/firebase';
+import { AnimatedPressable, SlideInView } from '../../animations';
 
 const VerifyOtpScreen = ({ route, navigation }) => {
   const { email } = route.params || {};
@@ -211,98 +212,100 @@ const VerifyOtpScreen = ({ route, navigation }) => {
         style={styles.keyboardContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.card}>
-          <View style={styles.logoWrapper}>
-            <Image
-              source={require('../../assets/rankers.jpg')}
-              style={styles.logo}
-              resizeMode="cover"
-            />
+        <SlideInView from="bottom" distance={16} duration={350} style={{ width: '100%' }}>
+          <View style={styles.card}>
+            <View style={styles.logoWrapper}>
+              <Image
+                source={require('../../assets/rankers.jpg')}
+                style={styles.logo}
+                resizeMode="cover"
+              />
 
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>LEARNING APP</Text>
-            </View>
-          </View>
-
-          <View style={styles.headingContainer}>
-            <Text style={styles.title}>Verify OTP</Text>
-
-            <Text style={styles.subtitle}>Enter the 6-digit OTP sent to</Text>
-
-            <Text style={styles.emailText}>{email}</Text>
-          </View>
-
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Verification Code</Text>
-
-            <TextInput
-              style={styles.input}
-              placeholder="Enter 6-digit OTP"
-              placeholderTextColor="rgba(255,255,255,0.4)"
-              value={otp}
-              onChangeText={text => {
-                const numericValue = text.replace(/[^0-9]/g, '').slice(0, 6);
-
-                setOtp(numericValue);
-
-                if (timerRef.current) {
-                  clearTimeout(timerRef.current);
-                  timerRef.current = null;
-                }
-
-                if (numericValue.length === 6 && !verifyInProgress.current && !loading) {
-                  timerRef.current = setTimeout(() => {
-                    handleVerify(numericValue);
-                  }, 100);
-                }
-              }}
-              keyboardType="number-pad"
-              maxLength={6}
-              editable={!loading}
-              autoFocus
-              selectionColor="#4FACFE"
-              textAlign="center"
-              textContentType="oneTimeCode"
-              autoComplete="sms-otp"
-              returnKeyType="done"
-              onSubmitEditing={() => {
-                if (otp.length === 6 && !verifyInProgress.current && !loading) {
-                  handleVerify(otp);
-                }
-              }}
-              blurOnSubmit
-            />
-          </View>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.verifyButton,
-              loading && styles.verifyButtonDisabled,
-            ]}
-            onPress={() => handleVerify(otp)}
-            disabled={loading}
-          >
-            {loading ? (
-              <View style={styles.loaderContainer}>
-                <View style={styles.loader} />
-
-                <Text style={styles.buttonText}>Verifying...</Text>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>LEARNING APP</Text>
               </View>
-            ) : (
-              <Text style={styles.buttonText}>Verify OTP</Text>
-            )}
-          </TouchableOpacity>
+            </View>
 
-          <TouchableOpacity
-            activeOpacity={0.7}
-            style={styles.backButton}
-            onPress={() => navigation.goBack()}
-            disabled={loading}
-          >
-            <Text style={styles.backText}>← Back to Login</Text>
-          </TouchableOpacity>
-        </View>
+            <View style={styles.headingContainer}>
+              <Text style={styles.title}>Verify OTP</Text>
+
+              <Text style={styles.subtitle}>Enter the 6-digit OTP sent to</Text>
+
+              <Text style={styles.emailText}>{email}</Text>
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Verification Code</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Enter 6-digit OTP"
+                placeholderTextColor="rgba(255,255,255,0.4)"
+                value={otp}
+                onChangeText={text => {
+                  const numericValue = text.replace(/[^0-9]/g, '').slice(0, 6);
+
+                  setOtp(numericValue);
+
+                  if (timerRef.current) {
+                    clearTimeout(timerRef.current);
+                    timerRef.current = null;
+                  }
+
+                  if (numericValue.length === 6 && !verifyInProgress.current && !loading) {
+                    timerRef.current = setTimeout(() => {
+                      handleVerify(numericValue);
+                    }, 100);
+                  }
+                }}
+                keyboardType="number-pad"
+                maxLength={6}
+                editable={!loading}
+                autoFocus
+                selectionColor="#4FACFE"
+                textAlign="center"
+                textContentType="oneTimeCode"
+                autoComplete="sms-otp"
+                returnKeyType="done"
+                onSubmitEditing={() => {
+                  if (otp.length === 6 && !verifyInProgress.current && !loading) {
+                    handleVerify(otp);
+                  }
+                }}
+                blurOnSubmit
+              />
+            </View>
+
+            <AnimatedPressable
+              scaleTo={0.98}
+              style={[
+                styles.verifyButton,
+                loading && styles.verifyButtonDisabled,
+              ]}
+              onPress={() => handleVerify(otp)}
+              disabled={loading}
+            >
+              {loading ? (
+                <View style={styles.loaderContainer}>
+                  <View style={styles.loader} />
+
+                  <Text style={styles.buttonText}>Verifying...</Text>
+                </View>
+              ) : (
+                <Text style={styles.buttonText}>Verify OTP</Text>
+              )}
+            </AnimatedPressable>
+
+            <AnimatedPressable
+              scaleTo={0.98}
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+              disabled={loading}
+            >
+              <Text style={styles.backText}>← Back to Login</Text>
+            </AnimatedPressable>
+          </View>
+        </SlideInView>
       </KeyboardAvoidingView>
     </View>
   );

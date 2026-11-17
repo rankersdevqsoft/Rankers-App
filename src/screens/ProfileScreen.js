@@ -30,6 +30,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import { httpRequest } from '../redux/Action';
 import NEETLoader from '../components/NEETLoader';
+import {
+  AnimatedScreen,
+  SlideInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+} from '../animations';
 
 // =====================================================
 // PROFILE SCREEN
@@ -386,78 +392,79 @@ const ProfileScreen = ({ navigation }) => {
         },
       ]}
     >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
-        {/* =============================================
-            HEADER
-        ============================================= */}
+      <AnimatedScreen>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
+          {/* =============================================
+              HEADER
+          ============================================= */}
 
-        <View style={styles.header}>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleBackPress}
-            style={[
-              styles.backButton,
-              {
-                backgroundColor: theme.primaryLight,
-              },
-            ]}
-          >
-            <MaterialIcons name="arrow-back" size={19} color={theme.primary} />
-          </TouchableOpacity>
-
-          <View style={styles.headerContent}>
-            <Text
+          <View style={styles.header}>
+            <AnimatedPressable
+              scaleTo={0.92}
+              onPress={handleBackPress}
               style={[
-                styles.headerTitle,
-                {
-                  color: theme.text,
-                },
-              ]}
-            >
-              My Profile
-            </Text>
-
-            <Text
-              style={[
-                styles.headerSubtitle,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Manage your personal information
-            </Text>
-          </View>
-
-          {!isEditing && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleEdit}
-              style={[
-                styles.editButton,
+                styles.backButton,
                 {
                   backgroundColor: theme.primaryLight,
                 },
               ]}
             >
-              <MaterialIcons name="edit" size={15} color={theme.primary} />
+              <MaterialIcons name="arrow-back" size={19} color={theme.primary} />
+            </AnimatedPressable>
 
+            <View style={styles.headerContent}>
               <Text
                 style={[
-                  styles.editButtonText,
+                  styles.headerTitle,
                   {
-                    color: theme.primary,
+                    color: theme.text,
                   },
                 ]}
               >
-                Edit
+                My Profile
               </Text>
-            </TouchableOpacity>
-          )}
-        </View>
+
+              <Text
+                style={[
+                  styles.headerSubtitle,
+                  {
+                    color: theme.textSecondary,
+                  },
+                ]}
+              >
+                Manage your personal information
+              </Text>
+            </View>
+
+            {!isEditing && (
+              <AnimatedPressable
+                scaleTo={0.92}
+                onPress={handleEdit}
+                style={[
+                  styles.editButton,
+                  {
+                    backgroundColor: theme.primaryLight,
+                  },
+                ]}
+              >
+                <MaterialIcons name="edit" size={15} color={theme.primary} />
+
+                <Text
+                  style={[
+                    styles.editButtonText,
+                    {
+                      color: theme.primary,
+                    },
+                  ]}
+                >
+                  Edit
+                </Text>
+              </AnimatedPressable>
+            )}
+          </View>
 
         {/* =============================================
             PROFILE CARD
@@ -487,8 +494,8 @@ const ProfileScreen = ({ navigation }) => {
 
             {/* --- ADDED onPress HERE --- */}
             {isEditing && (
-              <TouchableOpacity
-                activeOpacity={0.8}
+              <AnimatedPressable
+                scaleTo={0.9}
                 onPress={handleImagePick}
                 style={[
                   styles.cameraButton,
@@ -499,7 +506,7 @@ const ProfileScreen = ({ navigation }) => {
                 ]}
               >
                 <MaterialIcons name="camera-alt" size={18} color="#fff" />
-              </TouchableOpacity>
+              </AnimatedPressable>
             )}
           </View>
 
@@ -737,8 +744,8 @@ const ProfileScreen = ({ navigation }) => {
 
         {isEditing && (
           <View style={styles.buttonRow}>
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               onPress={confirmCancelEdit}
               disabled={isUpdating}
               style={[
@@ -759,11 +766,11 @@ const ProfileScreen = ({ navigation }) => {
               >
                 Cancel
               </Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
 
             
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               onPress={handleSave}
               disabled={isUpdating}
               style={[
@@ -778,7 +785,7 @@ const ProfileScreen = ({ navigation }) => {
               ) : (
                 <Text style={styles.saveButtonText}>Save Profile</Text>
               )}
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
         )}
 
@@ -1013,6 +1020,7 @@ const ProfileScreen = ({ navigation }) => {
           </Animated.View>
         </View>
       </Modal>
+      </AnimatedScreen>
     </SafeAreaView>
   );
 };

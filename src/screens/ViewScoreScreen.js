@@ -16,6 +16,13 @@ import { httpRequest } from '../redux/Action';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import NEETLoader from '../components/NEETLoader';
 import Pagination from '../components/Pagination';
+import {
+  AnimatedScreen,
+  SlideInView,
+  ScaleInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+} from '../animations';
 
 const ViewScoreScreen = () => {
   const navigation = useNavigation();
@@ -156,77 +163,95 @@ const ViewScoreScreen = () => {
   if (!selectedTest) {
     return (
       <SafeAreaView style={styles.container}>
-        <FlatList
-          ref={listRef}
-          data={paginatedList}
-          keyExtractor={(item) => item._id}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContainer}
-          ListFooterComponent={
-            totalItems > ITEMS_PER_PAGE ? (
-              <Pagination
-                currentPage={currentPage}
-                totalItems={totalItems}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={handlePageChange}
-                itemLabel="tests"
-              />
-            ) : null
-          }
-          ListHeaderComponent={() => (
-            <View style={styles.pageHeader}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => navigation.goBack()}
-                style={styles.pageBackButton}
-              >
-                <MaterialIcons name="arrow-back" size={20} color={theme.text} />
-              </TouchableOpacity>
-              <Text style={styles.pageTitle}>My Test Attempt History</Text>
-              <Text style={styles.pageSubtitle}>
-                Select any test to view detailed score breakdown and question review.
-              </Text>
-            </View>
-          )}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => handleSelectTest(item)}
-              style={styles.testCard}
-            >
-              <View style={styles.testLeft}>
-                <View style={styles.testBadge}>
-                  <Text style={styles.testBadgeText}>
-                    {item.year ? `PYQ ${item.year}` : 'Topic Practice'}
-                  </Text>
-                </View>
-                <Text numberOfLines={2} style={styles.sessionTitle}>
-                  {getSessionLabel(item)}
-                </Text>
-                <Text style={styles.attemptDate}>
-                  Attempted on:{' '}
-                  <Text style={styles.boldText}>
-                    {formatDate(item.createdAt)}
-                  </Text>
+        <AnimatedScreen>
+          <FlatList
+            ref={listRef}
+            data={paginatedList}
+            keyExtractor={(item) => item._id}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.listContainer}
+            ListFooterComponent={
+              totalItems > ITEMS_PER_PAGE ? (
+                <Pagination
+                  currentPage={currentPage}
+                  totalItems={totalItems}
+                  itemsPerPage={ITEMS_PER_PAGE}
+                  onPageChange={handlePageChange}
+                  itemLabel="tests"
+                />
+              ) : null
+            }
+            ListHeaderComponent={() => (
+              <View style={styles.pageHeader}>
+                <AnimatedPressable
+                  scaleTo={0.92}
+                  onPress={() => navigation.goBack()}
+                  style={styles.pageBackButton}
+                >
+                  <MaterialIcons name="arrow-back" size={20} color={theme.text} />
+                </AnimatedPressable>
+                <Text style={styles.pageTitle}>My Test Attempt History</Text>
+                <Text style={styles.pageSubtitle}>
+                  Select any test to view detailed score breakdown and question review.
                 </Text>
               </View>
+            )}
+            renderItem={({ item, index }) => {
+              const card = (
+                <AnimatedPressable
+                  scaleTo={0.98}
+                  onPress={() => handleSelectTest(item)}
+                  style={styles.testCard}
+                >
+                  <View style={styles.testLeft}>
+                    <View style={styles.testBadge}>
+                      <Text style={styles.testBadgeText}>
+                        {item.year ? `PYQ ${item.year}` : 'Topic Practice'}
+                      </Text>
+                    </View>
+                    <Text numberOfLines={2} style={styles.sessionTitle}>
+                      {getSessionLabel(item)}
+                    </Text>
+                    <Text style={styles.attemptDate}>
+                      Attempted on:{' '}
+                      <Text style={styles.boldText}>
+                        {formatDate(item.createdAt)}
+                      </Text>
+                    </Text>
+                  </View>
 
-              <View style={styles.testRight}>
-                <View style={styles.scoreSection}>
-                  <Text style={styles.listScore}>
-                    {item.score}
-                    <Text style={styles.listTotal}> / {item.totalQuestions}</Text>
-                  </Text>
-                  <Text style={styles.percentageText}>
-                    Percentage: {item.percentage}%
-                  </Text>
-                </View>
-                <View style={styles.viewScoreButton}>
-                  <Text style={styles.viewScoreButtonText}>View Score →</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-          )}
+                  <View style={styles.testRight}>
+                    <View style={styles.scoreSection}>
+                      <Text style={styles.listScore}>
+                        {item.score}
+                        <Text style={styles.listTotal}> / {item.totalQuestions}</Text>
+                      </Text>
+                      <Text style={styles.percentageText}>
+                        Percentage: {item.percentage}%
+                      </Text>
+                    </View>
+                    <View style={styles.viewScoreButton}>
+                      <Text style={styles.viewScoreButtonText}>View Score →</Text>
+                    </View>
+                  </View>
+                </AnimatedPressable>
+              );
+
+              if (index < 8) {
+                return (
+                  <SlideInView
+                    key={item._id}
+                    from="bottom"
+                    distance={12}
+                    delay={index * 45}
+                    duration={ANIMATION_CONFIG.duration.quick}
+                  >
+                    {card}
+                  </SlideInView>
+                );
+              }
+              return card;
+            }}
           ListEmptyComponent={() => {
             if (listLoading) {
               return (
@@ -265,6 +290,7 @@ const ViewScoreScreen = () => {
             );
           }}
         />
+        </AnimatedScreen>
       </SafeAreaView>
     );
   }
@@ -277,43 +303,46 @@ const ViewScoreScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.detailContainer}
-      >
-        {/* BACK */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleBackToList}
-          style={styles.pageBackButton}
+      <AnimatedScreen>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.detailContainer}
         >
-          <MaterialIcons name="arrow-back" size={20} color={theme.text} />
-        </TouchableOpacity>
+          {/* BACK */}
+          <AnimatedPressable
+            scaleTo={0.92}
+            onPress={handleBackToList}
+            style={styles.pageBackButton}
+          >
+            <MaterialIcons name="arrow-back" size={20} color={theme.text} />
+          </AnimatedPressable>
 
-        {/* HEADER */}
-        <View style={styles.headerBanner}>
-          <View style={styles.detailBadge}>
-            <Text style={styles.detailBadgeText}>
-              {activeTest.year ? `PYQ ${activeTest.year}` : 'Topic Practice'}
-            </Text>
-          </View>
-          <Text style={styles.detailTitle}>{getSessionLabel(activeTest)}</Text>
-          <Text style={styles.detailMeta}>
-            Date Taken:{' '}
-            <Text style={styles.boldText}>
-              {formatDate(activeTest.createdAt)}
-            </Text>
-            {activeTest.timeTakenSeconds != null && (
-              <Text>
-                {' '}
-                · Time Taken:{' '}
-                <Text style={styles.boldText}>
-                  {Math.round(activeTest.timeTakenSeconds / 60)} min
+          {/* HEADER */}
+          <SlideInView from="top" distance={12} duration={300}>
+            <View style={styles.headerBanner}>
+              <View style={styles.detailBadge}>
+                <Text style={styles.detailBadgeText}>
+                  {activeTest.year ? `PYQ ${activeTest.year}` : 'Topic Practice'}
                 </Text>
+              </View>
+              <Text style={styles.detailTitle}>{getSessionLabel(activeTest)}</Text>
+              <Text style={styles.detailMeta}>
+                Date Taken:{' '}
+                <Text style={styles.boldText}>
+                  {formatDate(activeTest.createdAt)}
+                </Text>
+                {activeTest.timeTakenSeconds != null && (
+                  <Text>
+                    {' '}
+                    · Time Taken:{' '}
+                    <Text style={styles.boldText}>
+                      {Math.round(activeTest.timeTakenSeconds / 60)} min
+                    </Text>
+                  </Text>
+                )}
               </Text>
-            )}
-          </Text>
-        </View>
+            </View>
+          </SlideInView>
 
         {/* SCORE SUMMARY */}
         <View style={styles.summaryRow}>
@@ -452,7 +481,8 @@ const ViewScoreScreen = () => {
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </AnimatedScreen>
+  </SafeAreaView>
   );
 };
 

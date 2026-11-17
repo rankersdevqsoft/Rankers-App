@@ -4,7 +4,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +20,13 @@ import PYQYearCard from '../components/PYQYearCard';
 import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import { getSolvedCount, resetLocalProgress } from '../utils/pyqStorage';
+import {
+  AnimatedScreen,
+  SlideInView,
+  FadeInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+} from '../animations';
 
 const PYQScreen = () => {
   const navigation = useNavigation();
@@ -44,7 +50,6 @@ const PYQScreen = () => {
   const listRef = useRef(null);
 
   // --- Progress State (Synchronized with Backend MongoDB & Local Fallback) ---
-  // Format: { "year_2017": { solved, remaining, total }, "year_2016": { ... } }
   const [solvedMap, setSolvedMap] = useState({});
   const [resettingItem, setResettingItem] = useState(null);
   const [resetModalItem, setResetModalItem] = useState(null);
@@ -118,7 +123,7 @@ const PYQScreen = () => {
     fetchQuestions();
   }, [fetchQuestions]);
 
-  // --- 2. Load Solved Progress Map (Web Parity: getAllPyqProgress API) ---
+  // --- 2. Load Solved Progress Map ---
   const loadSolvedMap = useCallback(() => {
     if (questions.length === 0) return;
 
@@ -182,14 +187,12 @@ const PYQScreen = () => {
     );
   }, [dispatch, questions.length, years, topics, getQuestionCountByYear, getQuestionCountByTopic]);
 
-  // Sync progress whenever questions or year/topic lists update
   useEffect(() => {
     if (questions.length > 0) {
       loadSolvedMap();
     }
   }, [questions, years, topics, loadSolvedMap]);
 
-  // 🔄 Refresh progress automatically when returning to this screen (navigation focus)
   useFocusEffect(
     useCallback(() => {
       if (questions.length > 0) {
@@ -207,17 +210,15 @@ const PYQScreen = () => {
     return source.filter((item) => item.toLowerCase().includes(search));
   }, [filterMode, years, topics, searchQuery]);
 
-  // 📄 Pagination Calculations (10 items per page)
+  // Pagination Calculations (10 items per page)
   const ITEMS_PER_PAGE = 10;
   const totalItems = filteredItems.length;
   const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
 
-  // Reset to page 1 whenever filters or search query change
   useEffect(() => {
     setCurrentPage(1);
   }, [filterMode, searchQuery]);
 
-  // If current page is out of bounds, adjust
   useEffect(() => {
     if (currentPage > totalPages && totalPages > 0) {
       setCurrentPage(totalPages);
@@ -247,7 +248,7 @@ const PYQScreen = () => {
     });
   };
 
-  // --- 4. Reset Progress (Confirmation Modal + API + Local Cache) ---
+  // --- 4. Reset Progress ---
   const handleReset = (item) => {
     const statKey = `${filterMode}_${item}`;
     const currentSolved = solvedMap[statKey]?.solved || 0;
@@ -271,16 +272,13 @@ const PYQScreen = () => {
 
     setResettingItem(item);
 
-    // 1. Instantly clear local storage
     await resetLocalProgress(filterMode, item);
 
-    // 2. Instantly update UI state so user sees 0 Done immediately
     setSolvedMap((prev) => ({
       ...prev,
       [statKey]: { solved: 0, remaining: totalCount, total: totalCount },
     }));
 
-    // 3. Delete from Backend MongoDB
     const payloadData = isYearMode
       ? { year: String(item) }
       : { topic: String(item) };
@@ -307,8 +305,8 @@ const PYQScreen = () => {
     );
   };
 
-  // --- Render Individual Card Item ---
-  const renderCard = ({ item }) => {
+  // --- Render Individual Card Item with Subtle Stagger on first items ---
+  const renderCard = ({ item, index }) => {
     const isYearMode = filterMode === 'year';
     const total = isYearMode
       ? getQuestionCountByYear(item)
@@ -316,7 +314,7 @@ const PYQScreen = () => {
     const statKey = `${filterMode}_${item}`;
     const solved = solvedMap[statKey]?.solved || 0;
 
-    return (
+    const cardElement = (
       <PYQYearCard
         year={item}
         total={total}
@@ -327,188 +325,211 @@ const PYQScreen = () => {
         onReset={() => handleReset(item)}
       />
     );
+
+    // Stagger animation only for first 8 items on current page to keep scroll 60 FPS
+    if (index < 8) {
+      return (
+        <SlideInView
+          key={`${item}-${index}`}
+          from="bottom"
+          distance={12}
+          delay={index * 50}
+          duration={ANIMATION_CONFIG.duration.quick}
+        >
+          {cardElement}
+        </SlideInView>
+      );
+    }
+
+    return cardElement;
   };
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      {/* HEADER SECTION */}
-      <View style={styles.header}>
-        <View style={styles.headerTopRow}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.mainBackButton}
-            onPress={() => navigation.goBack()}
-          >
-            <MaterialIcons
-              name="arrow-back"
-              size={20}
-              color={isDark ? '#F8FAFC' : '#0F172A'}
-            />
-          </TouchableOpacity>
+      <AnimatedScreen>
+        {/* HEADER SECTION */}
+        <SlideInView from="top" distance={10} duration={300}>
+          <View style={styles.header}>
+            <View style={styles.headerTopRow}>
+              <AnimatedPressable
+                scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                style={styles.mainBackButton}
+                onPress={() => navigation.goBack()}
+              >
+                <MaterialIcons
+                  name="arrow-back"
+                  size={20}
+                  color={isDark ? '#F8FAFC' : '#0F172A'}
+                />
+              </AnimatedPressable>
 
-          <View style={styles.mainTitleRow}>
-            <MaterialIcons
-              name="menu-book"
-              size={24}
-              color={isDark ? '#F8FAFC' : '#0F172A'}
-            />
-            <Text style={styles.title}>Previous Year Questions</Text>
+              <View style={styles.mainTitleRow}>
+                <MaterialIcons
+                  name="menu-book"
+                  size={24}
+                  color={isDark ? '#F8FAFC' : '#0F172A'}
+                />
+                <Text style={styles.title}>Previous Year Questions</Text>
+              </View>
+
+              <View style={styles.headerSpacer} />
+            </View>
+
+            <Text style={styles.subtitle}>
+              Choose your preferred structural method to initialize mock test evaluations
+            </Text>
           </View>
+        </SlideInView>
 
-          <View style={styles.headerSpacer} />
-        </View>
+        {/* CONTROLS (Year-Wise / Topic-Wise Switch & Search) */}
+        <SlideInView from="bottom" distance={10} delay={60}>
+          <View style={styles.controlsContainer}>
+            <View style={styles.modeCapsule}>
+              <AnimatedPressable
+                scaleTo={0.96}
+                style={[styles.modeButton, filterMode === 'year' && styles.activeModeButton]}
+                onPress={() => handleFilterMode('year')}
+              >
+                <MaterialIcons
+                  name="calendar-today"
+                  size={15}
+                  color={filterMode === 'year' ? '#FFFFFF' : '#94A3B8'}
+                />
+                <Text
+                  style={[styles.modeText, filterMode === 'year' && styles.activeModeText]}
+                >
+                  Year-Wise
+                </Text>
+              </AnimatedPressable>
 
-        <Text style={styles.subtitle}>
-          Choose your preferred structural method to initialize mock test evaluations
-        </Text>
-      </View>
+              <AnimatedPressable
+                scaleTo={0.96}
+                style={[styles.modeButton, filterMode === 'topic' && styles.activeModeButton]}
+                onPress={() => handleFilterMode('topic')}
+              >
+                <MaterialIcons
+                  name="label"
+                  size={15}
+                  color={filterMode === 'topic' ? '#FFFFFF' : '#94A3B8'}
+                />
+                <Text
+                  style={[styles.modeText, filterMode === 'topic' && styles.activeModeText]}
+                >
+                  Topic-Wise
+                </Text>
+              </AnimatedPressable>
+            </View>
 
-      {/* CONTROLS (Year-Wise / Topic-Wise Switch & Search) */}
-      <View style={styles.controlsContainer}>
-        <View style={styles.modeCapsule}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[styles.modeButton, filterMode === 'year' && styles.activeModeButton]}
-            onPress={() => handleFilterMode('year')}
-          >
-            <MaterialIcons
-              name="calendar-today"
-              size={15}
-              color={filterMode === 'year' ? '#FFFFFF' : '#94A3B8'}
-            />
-            <Text
-              style={[styles.modeText, filterMode === 'year' && styles.activeModeText]}
-            >
-              Year-Wise
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[styles.modeButton, filterMode === 'topic' && styles.activeModeButton]}
-            onPress={() => handleFilterMode('topic')}
-          >
-            <MaterialIcons
-              name="label"
-              size={15}
-              color={filterMode === 'topic' ? '#FFFFFF' : '#94A3B8'}
-            />
-            <Text
-              style={[styles.modeText, filterMode === 'topic' && styles.activeModeText]}
-            >
-              Topic-Wise
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.searchContainer}>
-          <MaterialIcons name="search" size={20} color="#64748B" />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder={
-              filterMode === 'year' ? 'Search exam year...' : 'Search syllabus topic...'
-            }
-            placeholderTextColor="#94A3B8"
-            style={styles.searchInput}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.clearButton}
-              onPress={() => setSearchQuery('')}
-            >
-              <MaterialIcons name="close" size={18} color="#94A3B8" />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {/* MAIN CONTENT AREA */}
-      {loading ? (
-        <View style={styles.centerFill}>
-          <NEETLoader />
-          <Text style={styles.loadingText}>Syncing Medical PYQ Index...</Text>
-        </View>
-      ) : hasError ? (
-        <View style={styles.emptyContainer}>
-          <MaterialIcons name="error-outline" size={48} color="#EF4444" />
-          <Text style={styles.emptyTitle}>Failed to Load Questions</Text>
-          <Text style={styles.emptyText}>
-            Unable to fetch previous year questions. Please check your internet connection.
-          </Text>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.retryButton}
-            onPress={fetchQuestions}
-          >
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : filteredItems.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <MaterialIcons name="find-in-page" size={46} color="#94A3B8" />
-          <Text style={styles.emptyTitle}>No Match Found</Text>
-          <Text style={styles.emptyText}>
-            No records found for your selected {filterMode === 'year' ? 'year' : 'topic'} parameters.
-          </Text>
-          {searchQuery.length > 0 && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={styles.retryButton}
-              onPress={() => setSearchQuery('')}
-            >
-              <Text style={styles.retryButtonText}>Clear Filter</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      ) : (
-        <FlatList
-          ref={listRef}
-          data={paginatedItems}
-          keyExtractor={(item) => String(item)}
-          renderItem={renderCard}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
-          ListFooterComponent={
-            totalItems > ITEMS_PER_PAGE ? (
-              <Pagination
-                currentPage={currentPage}
-                totalItems={totalItems}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={handlePageChange}
-                itemLabel={filterMode === 'year' ? 'years' : 'topics'}
+            <View style={styles.searchContainer}>
+              <MaterialIcons name="search" size={20} color="#64748B" />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder={
+                  filterMode === 'year' ? 'Search exam year...' : 'Search syllabus topic...'
+                }
+                placeholderTextColor="#94A3B8"
+                style={styles.searchInput}
               />
-            ) : null
-          }
-        />
-      )}
+              {searchQuery.length > 0 && (
+                <AnimatedPressable
+                  scaleTo={0.9}
+                  style={styles.clearButton}
+                  onPress={() => setSearchQuery('')}
+                >
+                  <MaterialIcons name="close" size={18} color="#94A3B8" />
+                </AnimatedPressable>
+              )}
+            </View>
+          </View>
+        </SlideInView>
 
-      {/* RESET CONFIRMATION MODAL */}
-      <ConfirmModal
-        visible={Boolean(resetModalItem)}
-        title="Reset Mock Test Progress"
-        description={
-          resetModalItem
-            ? `All progress for ${
-                filterMode === 'year' ? `Year ${resetModalItem}` : resetModalItem
-              } will be deleted (${
-                solvedMap[`${filterMode}_${resetModalItem}`]?.solved || 0
-              } answered questions will be cleared).`
-            : ''
-        }
-        infoText="This action cannot be undone. All your answered questions for this set will be wiped."
-        icon="refresh"
-        iconColor="#F59E0B"
-        confirmText="Reset Now"
-        confirmButtonColor="#EF4444"
-        cancelText="Cancel"
-        loading={Boolean(resettingItem)}
-        onConfirm={executeReset}
-        onCancel={() => {
-          if (!resettingItem) setResetModalItem(null);
-        }}
-      />
+        {/* MAIN CONTENT AREA */}
+        {loading ? (
+          <FadeInView style={styles.centerFill}>
+            <NEETLoader />
+            <Text style={styles.loadingText}>Syncing Medical PYQ Index...</Text>
+          </FadeInView>
+        ) : hasError ? (
+          <FadeInView style={styles.emptyContainer}>
+            <MaterialIcons name="error-outline" size={48} color="#EF4444" />
+            <Text style={styles.emptyTitle}>Failed to Load Questions</Text>
+            <Text style={styles.emptyText}>
+              Unable to fetch previous year questions. Please check your internet connection.
+            </Text>
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+              style={styles.retryButton}
+              onPress={fetchQuestions}
+            >
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </AnimatedPressable>
+          </FadeInView>
+        ) : filteredItems.length === 0 ? (
+          <FadeInView style={styles.emptyContainer}>
+            <MaterialIcons name="find-in-page" size={46} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>No Match Found</Text>
+            <Text style={styles.emptyText}>
+              No records found for your selected {filterMode === 'year' ? 'year' : 'topic'} parameters.
+            </Text>
+            {searchQuery.length > 0 && (
+              <AnimatedPressable
+                scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                style={styles.retryButton}
+                onPress={() => setSearchQuery('')}
+              >
+                <Text style={styles.retryButtonText}>Clear Filter</Text>
+              </AnimatedPressable>
+            )}
+          </FadeInView>
+        ) : (
+          <FlatList
+            ref={listRef}
+            data={paginatedItems}
+            keyExtractor={(item) => String(item)}
+            renderItem={renderCard}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.listContent}
+            ListFooterComponent={
+              totalItems > ITEMS_PER_PAGE ? (
+                <Pagination
+                  currentPage={currentPage}
+                  totalItems={totalItems}
+                  itemsPerPage={ITEMS_PER_PAGE}
+                  onPageChange={handlePageChange}
+                  itemLabel={filterMode === 'year' ? 'years' : 'topics'}
+                />
+              ) : null
+            }
+          />
+        )}
+
+        {/* RESET CONFIRMATION MODAL */}
+        <ConfirmModal
+          visible={Boolean(resetModalItem)}
+          title="Reset Mock Test Progress"
+          description={
+            resetModalItem
+              ? `All progress for ${
+                  filterMode === 'year' ? `Year ${resetModalItem}` : resetModalItem
+                } will be deleted (${
+                  solvedMap[`${filterMode}_${resetModalItem}`]?.solved || 0
+                } answered questions will be cleared).`
+              : ''
+          }
+          infoText="This action cannot be undone. All your answered questions for this set will be wiped."
+          icon="refresh"
+          iconColor="#F59E0B"
+          confirmText="Reset Now"
+          confirmButtonColor="#EF4444"
+          cancelText="Cancel"
+          loading={Boolean(resettingItem)}
+          onConfirm={executeReset}
+          onCancel={() => {
+            if (!resettingItem) setResetModalItem(null);
+          }}
+        />
+      </AnimatedScreen>
     </SafeAreaView>
   );
 };

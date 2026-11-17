@@ -1,18 +1,57 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   StatusBar,
+  Animated,
 } from 'react-native';
 
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  AnimatedScreen,
+  SlideInView,
+  ScaleInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+  useReducedMotion,
+} from '../animations';
 
 const ComingSoonScreen = ({ navigation }) => {
   const { theme, isDark } = useTheme();
+  const reduceMotion = useReducedMotion();
+
+  // Floating rocket animation
+  const floatAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) return;
+
+    const floatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: -8,
+          duration: 1800,
+          easing: ANIMATION_CONFIG.easing.easeOut,
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 1800,
+          easing: ANIMATION_CONFIG.easing.easeOut,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    floatLoop.start();
+
+    return () => {
+      floatLoop.stop();
+    };
+  }, [floatAnim, reduceMotion]);
 
   const features = [
     {
@@ -46,230 +85,250 @@ const ComingSoonScreen = ({ navigation }) => {
         backgroundColor={theme.background}
       />
 
-      {/* HEADER */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => navigation.goBack()}
-          style={[
-            styles.backButton,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-            },
-          ]}
-        >
-          <MaterialIcons name="arrow-back" size={21} color={theme.text} />
-        </TouchableOpacity>
-
-        <Text
-          style={[
-            styles.headerTitle,
-            {
-              color: theme.text,
-            },
-          ]}
-        >
-          Coming Soon
-        </Text>
-
-        <View style={styles.headerSpacer} />
-      </View>
-
-      {/* MAIN CONTENT */}
-      <View style={styles.container}>
-        {/* ROCKET ICON */}
-        <View
-          style={[
-            styles.iconOuter,
-            {
-              backgroundColor: theme.primaryLight,
-            },
-          ]}
-        >
-          <View
+      <AnimatedScreen>
+        {/* HEADER */}
+        <View style={styles.header}>
+          <AnimatedPressable
+            scaleTo={0.92}
+            onPress={() => navigation.goBack()}
             style={[
-              styles.iconInner,
+              styles.backButton,
               {
-                backgroundColor: theme.primary,
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
             ]}
           >
-            <MaterialIcons name="rocket-launch" size={48} color="#ffffff" />
-          </View>
+            <MaterialIcons name="arrow-back" size={21} color={theme.text} />
+          </AnimatedPressable>
 
-          {/* Small Decorative Icons */}
-          <View
-            style={[
-              styles.dot,
-              styles.dotOne,
-              {
-                backgroundColor: theme.primary,
-              },
-            ]}
-          />
-
-          <View
-            style={[
-              styles.dot,
-              styles.dotTwo,
-              {
-                backgroundColor: theme.primary,
-              },
-            ]}
-          />
-
-          <MaterialIcons
-            name="auto-awesome"
-            size={20}
-            color={theme.primary}
-            style={styles.sparkle}
-          />
-        </View>
-
-        {/* TITLE */}
-        <Text
-          style={[
-            styles.title,
-            {
-              color: theme.text,
-            },
-          ]}
-        >
-          Something Great
-        </Text>
-
-        <Text
-          style={[
-            styles.titleHighlight,
-            {
-              color: theme.primary,
-            },
-          ]}
-        >
-          Is Coming Soon!
-        </Text>
-
-        {/* DESCRIPTION */}
-        <Text
-          style={[
-            styles.description,
-            {
-              color: theme.textSecondary,
-            },
-          ]}
-        >
-          We are working hard behind the scenes to bring you exciting new
-          features and an even better experience.
-        </Text>
-
-        {/* SECTION TITLE */}
-        <View style={styles.sectionHeader}>
           <Text
             style={[
-              styles.sectionTitle,
+              styles.headerTitle,
               {
                 color: theme.text,
               },
             ]}
           >
-            What’s Coming
+            Coming Soon
           </Text>
 
-          <View
-            style={[
-              styles.sectionLine,
-              {
-                backgroundColor: theme.border,
-              },
-            ]}
-          />
+          <View style={styles.headerSpacer} />
         </View>
 
-        {/* FEATURE CARDS */}
-        <View style={styles.featuresContainer}>
-          {features.map((feature, index) => (
-            <View
-              key={index}
+        {/* MAIN CONTENT */}
+        <View style={styles.container}>
+          {/* ROCKET ICON */}
+          <ScaleInView duration={380}>
+            <Animated.View
               style={[
-                styles.featureCard,
+                styles.iconOuter,
                 {
-                  backgroundColor: theme.card,
-                  borderColor: theme.border,
+                  backgroundColor: theme.primaryLight,
+                  transform: [
+                    {
+                      translateY: floatAnim,
+                    },
+                  ],
                 },
               ]}
             >
-              {/* ICON */}
               <View
                 style={[
-                  styles.featureIcon,
+                  styles.iconInner,
                   {
-                    backgroundColor: theme.primaryLight,
+                    backgroundColor: theme.primary,
                   },
                 ]}
               >
-                <MaterialIcons
-                  name={feature.icon}
-                  size={22}
-                  color={theme.primary}
-                />
+                <MaterialIcons name="rocket-launch" size={48} color="#ffffff" />
               </View>
 
-              {/* CONTENT */}
-              <View style={styles.featureContent}>
-                <Text
-                  style={[
-                    styles.featureTitle,
-                    {
-                      color: theme.text,
-                    },
-                  ]}
-                >
-                  {feature.title}
-                </Text>
+              {/* Small Decorative Icons */}
+              <View
+                style={[
+                  styles.dot,
+                  styles.dotOne,
+                  {
+                    backgroundColor: theme.primary,
+                  },
+                ]}
+              />
 
-                <Text
-                  style={[
-                    styles.featureDescription,
-                    {
-                      color: theme.textSecondary,
-                    },
-                  ]}
-                >
-                  {feature.description}
-                </Text>
-              </View>
+              <View
+                style={[
+                  styles.dot,
+                  styles.dotTwo,
+                  {
+                    backgroundColor: theme.primary,
+                  },
+                ]}
+              />
 
-              {/* ARROW */}
               <MaterialIcons
-                name="chevron-right"
+                name="auto-awesome"
                 size={20}
-                color={theme.textSecondary}
+                color={theme.primary}
+                style={styles.sparkle}
+              />
+            </Animated.View>
+          </ScaleInView>
+
+          {/* TITLE */}
+          <SlideInView from="bottom" distance={12} delay={80}>
+            <Text
+              style={[
+                styles.title,
+                {
+                  color: theme.text,
+                },
+              ]}
+            >
+              Something Great
+            </Text>
+
+            <Text
+              style={[
+                styles.titleHighlight,
+                {
+                  color: theme.primary,
+                },
+              ]}
+            >
+              Is Coming Soon!
+            </Text>
+
+            {/* DESCRIPTION */}
+            <Text
+              style={[
+                styles.description,
+                {
+                  color: theme.textSecondary,
+                },
+              ]}
+            >
+              We are working hard behind the scenes to bring you exciting new
+              features and an even better experience.
+            </Text>
+          </SlideInView>
+
+          {/* SECTION TITLE */}
+          <SlideInView from="bottom" distance={10} delay={140} style={styles.sectionHeaderWrapper}>
+            <View style={styles.sectionHeader}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  {
+                    color: theme.text,
+                  },
+                ]}
+              >
+                What’s Coming
+              </Text>
+
+              <View
+                style={[
+                  styles.sectionLine,
+                  {
+                    backgroundColor: theme.border,
+                  },
+                ]}
               />
             </View>
-          ))}
-        </View>
+          </SlideInView>
 
-        {/* FOOTER */}
-        <View style={styles.footer}>
-          <MaterialIcons
-            name="schedule"
-            size={17}
-            color={theme.textSecondary}
-          />
+          {/* FEATURE CARDS */}
+          <View style={styles.featuresContainer}>
+            {features.map((feature, index) => (
+              <SlideInView
+                key={index}
+                from="bottom"
+                distance={12}
+                delay={200 + index * 60}
+              >
+                <AnimatedPressable
+                  scaleTo={0.98}
+                  style={[
+                    styles.featureCard,
+                    {
+                      backgroundColor: theme.card,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  {/* ICON */}
+                  <View
+                    style={[
+                      styles.featureIcon,
+                      {
+                        backgroundColor: theme.primaryLight,
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={feature.icon}
+                      size={22}
+                      color={theme.primary}
+                    />
+                  </View>
 
-          <Text
-            style={[
-              styles.footerText,
-              {
-                color: theme.textSecondary,
-              },
-            ]}
-          >
-            Stay tuned for something awesome!
-          </Text>
+                  {/* CONTENT */}
+                  <View style={styles.featureContent}>
+                    <Text
+                      style={[
+                        styles.featureTitle,
+                        {
+                          color: theme.text,
+                        },
+                      ]}
+                    >
+                      {feature.title}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.featureDescription,
+                        {
+                          color: theme.textSecondary,
+                        },
+                      ]}
+                    >
+                      {feature.description}
+                    </Text>
+                  </View>
+
+                  {/* ARROW */}
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={20}
+                    color={theme.textSecondary}
+                  />
+                </AnimatedPressable>
+              </SlideInView>
+            ))}
+          </View>
+
+          {/* FOOTER */}
+          <View style={styles.footer}>
+            <MaterialIcons
+              name="schedule"
+              size={17}
+              color={theme.textSecondary}
+            />
+
+            <Text
+              style={[
+                styles.footerText,
+                {
+                  color: theme.textSecondary,
+                },
+              ]}
+            >
+              Stay tuned for something awesome!
+            </Text>
+          </View>
         </View>
-      </View>
+      </AnimatedScreen>
     </SafeAreaView>
   );
 };
@@ -376,6 +435,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 13,
     marginBottom: 27,
+  },
+
+  sectionHeaderWrapper: {
+    width: '100%',
   },
 
   sectionHeader: {

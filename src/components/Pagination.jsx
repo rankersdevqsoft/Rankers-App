@@ -2,14 +2,16 @@ import React from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useTheme } from '../context/ThemeContext';
+import { AnimatedPressable } from '../animations/AnimatedPressable';
+import { ANIMATION_CONFIG } from '../animations/animationConfig';
 
 /**
  * Reusable Mobile Pagination Component (10 items per page)
+ * Enhanced with subtle press feedback on buttons.
  *
  * @param {Object} props
  * @param {number} props.currentPage - Active page number (1-based)
@@ -83,8 +85,8 @@ const Pagination = ({
       {/* 2. CONTROLS ROW */}
       <View style={styles.controlsRow}>
         {/* PREV BUTTON */}
-        <TouchableOpacity
-          activeOpacity={0.7}
+        <AnimatedPressable
+          scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
           disabled={currentPage === 1}
           style={[styles.navButton, currentPage === 1 && styles.navButtonDisabled]}
           onPress={handlePrev}
@@ -110,7 +112,7 @@ const Pagination = ({
           >
             Prev
           </Text>
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         {/* PAGE NUMBER BUTTONS */}
         <View style={styles.pagesList}>
@@ -126,9 +128,9 @@ const Pagination = ({
             const isActive = pg === currentPage;
 
             return (
-              <TouchableOpacity
+              <AnimatedPressable
                 key={`page-${pg}`}
-                activeOpacity={0.75}
+                scaleTo={0.96}
                 style={[styles.pageButton, isActive && styles.activePageButton]}
                 onPress={() => onPageChange(Number(pg))}
               >
@@ -140,14 +142,14 @@ const Pagination = ({
                 >
                   {pg}
                 </Text>
-              </TouchableOpacity>
+              </AnimatedPressable>
             );
           })}
         </View>
 
         {/* NEXT BUTTON */}
-        <TouchableOpacity
-          activeOpacity={0.7}
+        <AnimatedPressable
+          scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
           disabled={currentPage === totalPages}
           style={[
             styles.navButton,
@@ -176,13 +178,13 @@ const Pagination = ({
                 : '#0F172A'
             }
           />
-        </TouchableOpacity>
+        </AnimatedPressable>
       </View>
     </View>
   );
 };
 
-export default Pagination;
+export default React.memo(Pagination);
 
 const createStyles = (isDark) =>
   StyleSheet.create({

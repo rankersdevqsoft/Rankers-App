@@ -1,17 +1,21 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useTheme } from '../context/ThemeContext';
+import { AnimatedPressable } from '../animations/AnimatedPressable';
+import { ANIMATION_CONFIG } from '../animations/animationConfig';
+import { useReducedMotion } from '../animations/useReducedMotion';
 
 /**
  * Reusable Confirmation Modal Component (Replaces system Alert)
+ * Enhanced with smooth native scale + fade entrance and exit animations.
  *
  * @param {Object} props
  * @param {boolean} props.visible - Modal visibility
@@ -44,17 +48,67 @@ const ConfirmModal = ({
   const { theme } = useTheme();
   const isDark = theme?.mode === 'dark';
   const styles = createStyles(isDark);
+  const reduceMotion = useReducedMotion();
+
+  const [modalVisible, setModalVisible] = useState(visible);
+  const animValue = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setModalVisible(true);
+      if (reduceMotion) {
+        animValue.setValue(1);
+      } else {
+        animValue.setValue(0);
+        Animated.timing(animValue, {
+          toValue: 1,
+          duration: ANIMATION_CONFIG.duration.quick,
+          easing: ANIMATION_CONFIG.easing.easeOut,
+          useNativeDriver: ANIMATION_CONFIG.useNativeDriver,
+        }).start();
+      }
+    } else {
+      if (reduceMotion) {
+        animValue.setValue(0);
+        setModalVisible(false);
+      } else {
+        Animated.timing(animValue, {
+          toValue: 0,
+          duration: ANIMATION_CONFIG.duration.instant,
+          easing: ANIMATION_CONFIG.easing.accelerate,
+          useNativeDriver: ANIMATION_CONFIG.useNativeDriver,
+        }).start(() => {
+          setModalVisible(false);
+        });
+      }
+    }
+  }, [visible, animValue, reduceMotion]);
+
+  if (!modalVisible) return null;
+
+  const cardScale = animValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: [ANIMATION_CONFIG.scale.modalInitial, 1],
+  });
 
   return (
     <Modal
-      visible={visible}
+      visible={modalVisible}
       transparent
-      animationType="fade"
+      animationType="none"
       statusBarTranslucent
       onRequestClose={onCancel}
     >
-      <View style={styles.overlay}>
-        <View style={styles.card}>
+      <Animated.View style={[styles.overlay, { opacity: animValue }]}>
+        <Animated.View
+          style={[
+            styles.card,
+            {
+              transform: [{ scale: reduceMotion ? 1 : cardScale }],
+              opacity: animValue,
+            },
+          ]}
+        >
           {/* ICON BADGE */}
           <View
             style={[
@@ -88,18 +142,18 @@ const ConfirmModal = ({
           {/* ACTIONS ROW */}
           <View style={styles.buttonsRow}>
             {/* CANCEL BUTTON */}
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               disabled={loading}
               style={styles.cancelButton}
               onPress={onCancel}
             >
               <Text style={styles.cancelButtonText}>{cancelText}</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
 
             {/* CONFIRM BUTTON */}
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               disabled={loading}
               style={[
                 styles.confirmButton,
@@ -113,15 +167,15 @@ const ConfirmModal = ({
               ) : (
                 <Text style={styles.confirmButtonText}>{confirmText}</Text>
               )}
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   );
 };
 
-export default ConfirmModal;
+export default React.memo(ConfirmModal);
 
 const createStyles = (isDark) =>
   StyleSheet.create({

@@ -1,16 +1,20 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useTheme } from '../context/ThemeContext';
+import { AnimatedPressable } from '../animations/AnimatedPressable';
+import { ANIMATION_CONFIG } from '../animations/animationConfig';
+import { useReducedMotion } from '../animations/useReducedMotion';
 
 /**
  * Reusable Card component for NEET PYQ Years (matching Web / Design screenshot)
+ * Enhanced with smooth native press micro-interactions and animated progress bar.
  *
  * @param {Object} props
  * @param {string|number} props.year - Year (e.g. "2017")
@@ -33,6 +37,7 @@ const PYQYearCard = ({
   const { theme } = useTheme();
   const isDark = theme?.mode === 'dark';
   const styles = createStyles(isDark);
+  const reduceMotion = useReducedMotion();
 
   const safeTotal = Math.max(0, Number(total) || 0);
   const safeSolved = Math.min(safeTotal, Math.max(0, Number(solved) || 0));
@@ -48,6 +53,27 @@ const PYQYearCard = ({
     : isStarted
     ? 'Continue Test'
     : 'Start Mock Test';
+
+  // Animated progress width
+  const progressAnim = useRef(new Animated.Value(reduceMotion ? percentage : 0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progressAnim.setValue(percentage);
+    } else {
+      Animated.timing(progressAnim, {
+        toValue: percentage,
+        duration: ANIMATION_CONFIG.duration.smooth,
+        easing: ANIMATION_CONFIG.easing.easeOut,
+        useNativeDriver: false, // width interpolation
+      }).start();
+    }
+  }, [percentage, progressAnim, reduceMotion]);
+
+  const animatedWidth = progressAnim.interpolate({
+    inputRange: [0, 100],
+    outputRange: ['0%', '100%'],
+  });
 
   return (
     <View style={styles.cardContainer}>
@@ -78,11 +104,11 @@ const PYQYearCard = ({
 
           {/* Mini progress bar below pill */}
           <View style={styles.progressBarTrack}>
-            <View
+            <Animated.View
               style={[
                 styles.progressBarFill,
                 isCompleted && styles.progressBarFillCompleted,
-                { width: `${percentage}%` },
+                { width: animatedWidth },
               ]}
             />
           </View>
@@ -126,18 +152,18 @@ const PYQYearCard = ({
       {/* 4. BOTTOM BUTTONS ROW */}
       <View style={styles.actionsRow}>
         {/* Primary Action Button (Start / Continue) */}
-        <TouchableOpacity
-          activeOpacity={0.85}
+        <AnimatedPressable
+          scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
           style={styles.primaryButton}
           onPress={onStart}
         >
           <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
           <MaterialIcons name="arrow-forward" size={16} color="#FFFFFF" />
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         {/* Secondary Reset Button (Disabled when solved === 0) */}
-        <TouchableOpacity
-          activeOpacity={0.7}
+        <AnimatedPressable
+          scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
           disabled={!isStarted || isResetting}
           style={[
             styles.resetButton,
@@ -166,13 +192,13 @@ const PYQYearCard = ({
               </Text>
             </>
           )}
-        </TouchableOpacity>
+        </AnimatedPressable>
       </View>
     </View>
   );
 };
 
-export default PYQYearCard;
+export default React.memo(PYQYearCard);
 
 const createStyles = (isDark) =>
   StyleSheet.create({
@@ -191,7 +217,6 @@ const createStyles = (isDark) =>
       elevation: 3,
     },
 
-    // 1. Top row
     topRow: {
       width: '100%',
       flexDirection: 'row',
@@ -271,7 +296,6 @@ const createStyles = (isDark) =>
       backgroundColor: '#10B981',
     },
 
-    // 2. Year text
     yearText: {
       fontSize: 32,
       fontWeight: '800',
@@ -281,7 +305,6 @@ const createStyles = (isDark) =>
       letterSpacing: 0.5,
     },
 
-    // 3. Stats capsule
     statsCapsule: {
       alignSelf: 'center',
       flexDirection: 'row',
@@ -326,7 +349,6 @@ const createStyles = (isDark) =>
       color: '#F59E0B',
     },
 
-    // 4. Bottom action buttons
     actionsRow: {
       width: '100%',
       flexDirection: 'row',

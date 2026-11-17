@@ -21,6 +21,7 @@ import {API_END_POINTS} from '../../api/ApiEndPonts';
 
 import {useToast} from '../../components/GlobalToast';
 import { useTheme } from '../../context/ThemeContext';
+import { AnimatedPressable, SlideInView } from '../../animations';
 
 const LoginScreen = () => {
   const navigation = useNavigation();
@@ -218,120 +219,122 @@ const LoginScreen = () => {
             CARD
         ============================== */}
 
-        <View style={styles.card}>
+        <SlideInView from="bottom" distance={16} duration={350} style={{ width: '100%' }}>
+          <View style={styles.card}>
 
-          {/* ==============================
-              LOGO
-          ============================== */}
+            {/* ==============================
+                LOGO
+            ============================== */}
 
-          <View style={styles.logoWrapper}>
+            <View style={styles.logoWrapper}>
 
-            <Image
-              source={require('../../assets/rankers.jpg')}
-              style={styles.logo}
-              resizeMode="cover"
-            />
+              <Image
+                source={require('../../assets/rankers.jpg')}
+                style={styles.logo}
+                resizeMode="cover"
+              />
 
-            {/* Optional badge for EdTech feel */}
+              {/* Optional badge for EdTech feel */}
 
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                LEARNING APP
-              </Text>
-            </View>
-
-          </View>
-
-          {/* ==============================
-              HEADING
-          ============================== */}
-
-          <View style={styles.headingContainer}>
-
-            <Text style={styles.title}>
-              Welcome to Rankers
-            </Text>
-
-            <Text style={styles.subtitle}>
-              Empowering your educational journey.
-            </Text>
-
-          </View>
-
-          {/* ==============================
-              EMAIL INPUT
-          ============================== */}
-
-          <View style={styles.inputContainer}>
-
-            <Text style={styles.label}>
-              Student Email Address
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              placeholder="student@rankers.edu"
-              placeholderTextColor="rgba(255,255,255,0.4)"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!loading}
-              selectionColor="#4FACFE"
-              returnKeyType="done"
-              onSubmitEditing={handleLogin}
-              blurOnSubmit={true}
-            />
-
-          </View>
-
-          {/* ==============================
-              LOGIN BUTTON
-          ============================== */}
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.loginButton,
-              loading &&
-                styles.loginButtonDisabled,
-            ]}
-            onPress={handleLogin}
-            disabled={loading}>
-
-            {loading ? (
-
-              <View style={styles.loaderContainer}>
-
-                <View style={styles.loader} />
-
-                <Text style={styles.buttonText}>
-                  Sending OTP...
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  LEARNING APP
                 </Text>
-
               </View>
 
-            ) : (
+            </View>
 
-              <Text style={styles.buttonText}>
-                Start Learning
+            {/* ==============================
+                HEADING
+            ============================== */}
+
+            <View style={styles.headingContainer}>
+
+              <Text style={styles.title}>
+                Welcome to Rankers
               </Text>
 
-            )}
+              <Text style={styles.subtitle}>
+                Empowering your educational journey.
+              </Text>
 
-          </TouchableOpacity>
+            </View>
 
-          {/* ==============================
-              FOOTER
-          ============================== */}
+            {/* ==============================
+                EMAIL INPUT
+            ============================== */}
 
-          <Text style={styles.footerText}>
-            By continuing, you agree to our Terms of
-            Service & Privacy Policy.
-          </Text>
+            <View style={styles.inputContainer}>
 
-        </View>
+              <Text style={styles.label}>
+                Student Email Address
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="student@rankers.edu"
+                placeholderTextColor="rgba(255,255,255,0.4)"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!loading}
+                selectionColor="#4FACFE"
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+                blurOnSubmit={true}
+              />
+
+            </View>
+
+            {/* ==============================
+                LOGIN BUTTON
+            ============================== */}
+
+            <AnimatedPressable
+              scaleTo={0.98}
+              style={[
+                styles.loginButton,
+                loading &&
+                  styles.loginButtonDisabled,
+              ]}
+              onPress={handleLogin}
+              disabled={loading}>
+
+              {loading ? (
+
+                <View style={styles.loaderContainer}>
+
+                  <View style={styles.loader} />
+
+                  <Text style={styles.buttonText}>
+                    Sending OTP...
+                  </Text>
+
+                </View>
+
+              ) : (
+
+                <Text style={styles.buttonText}>
+                  Start Learning
+                </Text>
+
+              )}
+
+            </AnimatedPressable>
+
+            {/* ==============================
+                FOOTER
+            ============================== */}
+
+            <Text style={styles.footerText}>
+              By continuing, you agree to our Terms of
+              Service & Privacy Policy.
+            </Text>
+
+          </View>
+        </SlideInView>
 
       </KeyboardAvoidingView>
 

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   BackHandler,
   ScrollView,
   StyleSheet,
@@ -21,6 +22,14 @@ import NEETLoader from '../components/NEETLoader';
 import AutoImage from '../components/AutoImage';
 import PYQLeaveModal from '../components/PYQLeaveModal';
 import { markSolved, resetLocalProgress } from '../utils/pyqStorage';
+import {
+  AnimatedScreen,
+  SlideInView,
+  ScaleInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+  useReducedMotion,
+} from '../animations';
 
 const PYQTestScreen = ({ route, navigation }) => {
   const { type = 'year', value = '' } = route?.params || {};
@@ -38,6 +47,7 @@ const PYQTestScreen = ({ route, navigation }) => {
   const { theme } = useTheme();
   const isDark = theme?.mode === 'dark';
   const styles = createStyles(isDark);
+  const reduceMotion = useReducedMotion();
 
   // --- Fetch / question states ---
   const [loading, setLoading] = useState(true);
@@ -47,6 +57,23 @@ const PYQTestScreen = ({ route, navigation }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
   const [showResult, setShowResult] = useState(false);
+
+  // --- Animation for instant, smooth question switching ---
+  const questionAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      questionAnim.setValue(1);
+      return;
+    }
+    questionAnim.setValue(0);
+    Animated.timing(questionAnim, {
+      toValue: 1,
+      duration: 180,
+      easing: ANIMATION_CONFIG.easing.easeOut,
+      useNativeDriver: true,
+    }).start();
+  }, [currentIndex, questionAnim, reduceMotion]);
 
   // --- Submit states ---
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -547,75 +574,81 @@ const PYQTestScreen = ({ route, navigation }) => {
 
     return (
       <SafeAreaView style={styles.container}>
-        <ScrollView contentContainerStyle={styles.resultScroll}>
-          <View style={styles.resultCard}>
-            <Text style={styles.resultTitle}>Analysis Matrix 🏆</Text>
+        <AnimatedScreen>
+          <ScrollView contentContainerStyle={styles.resultScroll}>
+            <ScaleInView duration={ANIMATION_CONFIG.duration.smooth}>
+              <View style={styles.resultCard}>
+                <Text style={styles.resultTitle}>Analysis Matrix 🏆</Text>
 
-            <Text style={styles.resultSubtitle}>
-              NEET Evaluation Dashboard — Session {displayTitle}
-              {isSubmitting && ' · Saving...'}
-              {submitAttempted && !isSubmitting && usingServerData && ' · Saved ✓'}
-              {submitAttempted && !isSubmitting && submitError && ' · Save failed'}
-            </Text>
-
-            <View style={styles.scoreBox}>
-              <Text style={styles.scoreLabel}>NET OBTAINED SCORE</Text>
-              <Text style={styles.score}>
-                {displayScore}
-                <Text style={styles.maxScore}> / {displayMaxScore}</Text>
-              </Text>
-            </View>
-
-            <View style={styles.metricsRow}>
-              <View style={[styles.metricCard, styles.correctCard]}>
-                <Text style={styles.metricLabel}>CORRECT</Text>
-                <Text style={styles.correctText}>+{correctCount}</Text>
-              </View>
-
-              <View style={[styles.metricCard, styles.wrongCard]}>
-                <Text style={styles.metricLabel}>INCORRECT</Text>
-                <Text style={styles.wrongText}>-{wrongCount}</Text>
-              </View>
-
-              <View style={[styles.metricCard, styles.attemptedCard]}>
-                <Text style={styles.metricLabel}>ATTEMPTED</Text>
-                <Text style={styles.attemptedText}>
-                  {attemptedCount} / {totalQuestions}
+                <Text style={styles.resultSubtitle}>
+                  NEET Evaluation Dashboard — Session {displayTitle}
+                  {isSubmitting && ' · Saving...'}
+                  {submitAttempted && !isSubmitting && usingServerData && ' · Saved ✓'}
+                  {submitAttempted && !isSubmitting && submitError && ' · Save failed'}
                 </Text>
+
+                <View style={styles.scoreBox}>
+                  <Text style={styles.scoreLabel}>NET OBTAINED SCORE</Text>
+                  <Text style={styles.score}>
+                    {displayScore}
+                    <Text style={styles.maxScore}> / {displayMaxScore}</Text>
+                  </Text>
+                </View>
+
+                <View style={styles.metricsRow}>
+                  <View style={[styles.metricCard, styles.correctCard]}>
+                    <Text style={styles.metricLabel}>CORRECT</Text>
+                    <Text style={styles.correctText}>+{correctCount}</Text>
+                  </View>
+
+                  <View style={[styles.metricCard, styles.wrongCard]}>
+                    <Text style={styles.metricLabel}>INCORRECT</Text>
+                    <Text style={styles.wrongText}>-{wrongCount}</Text>
+                  </View>
+
+                  <View style={[styles.metricCard, styles.attemptedCard]}>
+                    <Text style={styles.metricLabel}>ATTEMPTED</Text>
+                    <Text style={styles.attemptedText}>
+                      {attemptedCount} / {totalQuestions}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.resultActions}>
+                  <AnimatedPressable
+                    scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                    style={styles.primaryButton}
+                    onPress={() => {
+                      setShowResult(false);
+                      setCurrentIndex(0);
+                      setAnswers({});
+                      setServerResultData(null);
+                      resetLocalProgress(type, value);
+                      dispatch(
+                        httpRequest({
+                          key: API_END_POINTS.deletePyqProgress.KEY,
+                          params: { year, topic },
+                          data: { year, topic },
+                        })
+                      );
+                      testStartTimeRef.current = Date.now();
+                    }}
+                  >
+                    <Text style={styles.primaryButtonText}>Try Again</Text>
+                  </AnimatedPressable>
+
+                  <AnimatedPressable
+                    scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                    style={styles.secondaryButton}
+                    onPress={() => navigation.goBack()}
+                  >
+                    <Text style={styles.secondaryButtonText}>Back to Index</Text>
+                  </AnimatedPressable>
+                </View>
               </View>
-            </View>
-
-            <View style={styles.resultActions}>
-              <TouchableOpacity
-                style={styles.primaryButton}
-                onPress={() => {
-                  setShowResult(false);
-                  setCurrentIndex(0);
-                  setAnswers({});
-                  setServerResultData(null);
-                  resetLocalProgress(type, value);
-                  dispatch(
-                    httpRequest({
-                      key: API_END_POINTS.deletePyqProgress.KEY,
-                      params: { year, topic },
-                      data: { year, topic },
-                    })
-                  );
-                  testStartTimeRef.current = Date.now();
-                }}
-              >
-                <Text style={styles.primaryButtonText}>Try Again</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.secondaryButton}
-                onPress={() => navigation.goBack()}
-              >
-                <Text style={styles.secondaryButtonText}>Back to Index</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </ScrollView>
+            </ScaleInView>
+          </ScrollView>
+        </AnimatedScreen>
       </SafeAreaView>
     );
   }
@@ -634,247 +667,276 @@ const PYQTestScreen = ({ route, navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.navbar}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          style={styles.backButton}
-          onPress={handleBackPress}
-        >
-          <Text style={styles.backButtonText}>←</Text>
-        </TouchableOpacity>
+      <AnimatedScreen>
+        <View style={styles.navbar}>
+          <AnimatedPressable
+            scaleTo={0.92}
+            style={styles.backButton}
+            onPress={handleBackPress}
+          >
+            <Text style={styles.backButtonText}>←</Text>
+          </AnimatedPressable>
 
-        <View style={styles.brandSection}>
-          <View style={styles.logo}>
-            <Text style={styles.logoText}>
-              {isTopicMode ? '📚' : value.slice(-2)}
+          <View style={styles.brandSection}>
+            <View style={styles.logo}>
+              <Text style={styles.logoText}>
+                {isTopicMode ? '📚' : value.slice(-2)}
+              </Text>
+            </View>
+            <Text numberOfLines={1} style={styles.brandText}>
+              {displayTitle}
             </Text>
           </View>
-          <Text numberOfLines={1} style={styles.brandText}>
-            {displayTitle}
-          </Text>
-        </View>
 
-        <View style={styles.progressContainer}>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progress}%` }]} />
-          </View>
-        </View>
-
-        <View style={styles.counterBadge}>
-          <Text style={styles.counterText}>
-            {currentIndex + 1}/{questions.length}
-          </Text>
-        </View>
-      </View>
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
-        <View style={styles.paletteCard}>
-          <View style={styles.paletteHeader}>
-            <Text style={styles.paletteTitle}>🎯 Question Palette</Text>
-            <View style={styles.legend}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, styles.activeDot]} />
-                <Text style={styles.legendText}>Active</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, styles.correctDot]} />
-                <Text style={styles.legendText}>Right</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, styles.wrongDot]} />
-                <Text style={styles.legendText}>Wrong</Text>
-              </View>
+          <View style={styles.progressContainer}>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${progress}%` }]} />
             </View>
           </View>
 
-          <ScrollView
-            ref={paletteScrollRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.paletteScroll}
-          >
-            {questions.map((question, index) => {
-              let dotStyle = [styles.paletteDot];
-              let numberStyle = [styles.paletteNumber];
-              const isActiveOrAnswered =
-                index === currentIndex || !!answers[index];
-
-              if (index === currentIndex) {
-                dotStyle.push(styles.currentDot);
-              }
-
-              if (answers[index]) {
-                if (answers[index] === question.correctAnswer) {
-                  dotStyle.push(styles.correctPaletteDot);
-                } else {
-                  dotStyle.push(styles.wrongPaletteDot);
-                }
-              }
-
-              if (isActiveOrAnswered) {
-                numberStyle.push(styles.paletteNumberActive);
-              }
-
-              return (
-                <TouchableOpacity
-                  key={question.id ?? index}
-                  style={dotStyle}
-                  onPress={() => goToQuestion(index)}
-                  onLayout={handleDotLayout(index)}
-                >
-                  <Text style={numberStyle}>{index + 1}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          <View style={styles.counterBadge}>
+            <Text style={styles.counterText}>
+              {currentIndex + 1}/{questions.length}
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.questionCard}>
-          <View style={styles.questionHeader}>
-            <View style={styles.questionHeaderLeft}>
-              <Text style={styles.questionNumber}>#{currentIndex + 1}</Text>
-              <Text style={styles.questionText}>{currentQuestion?.question}</Text>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
+          <View style={styles.paletteCard}>
+            <View style={styles.paletteHeader}>
+              <Text style={styles.paletteTitle}>🎯 Question Palette</Text>
+              <View style={styles.legend}>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.activeDot]} />
+                  <Text style={styles.legendText}>Active</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.correctDot]} />
+                  <Text style={styles.legendText}>Right</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.wrongDot]} />
+                  <Text style={styles.legendText}>Wrong</Text>
+                </View>
+              </View>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() =>
-                handleToggleSave(currentQuestion?.id || currentQuestion?._id)
-              }
-              disabled={isCurrentSaving}
-              style={[
-                styles.saveButton,
-                isCurrentSaved && styles.saveButtonActive,
-              ]}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            <ScrollView
+              ref={paletteScrollRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.paletteScroll}
             >
-              {isCurrentSaving ? (
-                <ActivityIndicator
-                  size="small"
-                  color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
-                />
-              ) : (
-                <>
-                  <MaterialIcons
-                    name={isCurrentSaved ? 'bookmark' : 'bookmark-border'}
-                    size={18}
+              {questions.map((question, index) => {
+                let dotStyle = [styles.paletteDot];
+                let numberStyle = [styles.paletteNumber];
+                const isActiveOrAnswered =
+                  index === currentIndex || !!answers[index];
+
+                if (index === currentIndex) {
+                  dotStyle.push(styles.currentDot);
+                }
+
+                if (answers[index]) {
+                  if (answers[index] === question.correctAnswer) {
+                    dotStyle.push(styles.correctPaletteDot);
+                  } else {
+                    dotStyle.push(styles.wrongPaletteDot);
+                  }
+                }
+
+                if (isActiveOrAnswered) {
+                  numberStyle.push(styles.paletteNumberActive);
+                }
+
+                return (
+                  <AnimatedPressable
+                    key={question.id ?? index}
+                    scaleTo={0.93}
+                    style={dotStyle}
+                    onPress={() => goToQuestion(index)}
+                    onLayout={handleDotLayout(index)}
+                  >
+                    <Text style={numberStyle}>{index + 1}</Text>
+                  </AnimatedPressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          <Animated.View
+            style={[
+              styles.questionCard,
+              {
+                opacity: questionAnim,
+                transform: [
+                  {
+                    translateY: reduceMotion
+                      ? 0
+                      : questionAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [10, 0],
+                        }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.questionHeader}>
+              <View style={styles.questionHeaderLeft}>
+                <Text style={styles.questionNumber}>#{currentIndex + 1}</Text>
+                <Text style={styles.questionText}>{currentQuestion?.question}</Text>
+              </View>
+
+              <AnimatedPressable
+                scaleTo={0.92}
+                onPress={() =>
+                  handleToggleSave(currentQuestion?.id || currentQuestion?._id)
+                }
+                disabled={isCurrentSaving}
+                style={[
+                  styles.saveButton,
+                  isCurrentSaved && styles.saveButtonActive,
+                ]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                {isCurrentSaving ? (
+                  <ActivityIndicator
+                    size="small"
                     color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
                   />
-                  <Text
-                    style={[
-                      styles.saveButtonText,
-                      isCurrentSaved && styles.saveButtonTextActive,
-                    ]}
-                  >
-                    {isCurrentSaved ? 'Saved' : 'Save'}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          {Boolean(currentQuestion?.questionImage) && (
-            <AutoImage uri={currentQuestion.questionImage} />
-          )}
-
-          <View style={styles.optionsContainer}>
-            {currentQuestion?.options?.map((option, index) => {
-              const isCorrect = option === currentQuestion.correctAnswer;
-              const isUserChoice = userSelection === option;
-
-              let optionStyle = [styles.optionButton];
-              if (userSelection) {
-                if (isCorrect) optionStyle.push(styles.optionCorrect);
-                else if (isUserChoice) optionStyle.push(styles.optionWrong);
-                else optionStyle.push(styles.optionDisabled);
-              }
-
-              return (
-                <TouchableOpacity
-                  key={index}
-                  disabled={!!userSelection}
-                  style={optionStyle}
-                  onPress={() => handleSelection(option)}
-                >
-                  <View style={styles.optionBullet}>
-                    <Text style={styles.optionBulletText}>
-                      {String.fromCharCode(65 + index)}
+                ) : (
+                  <>
+                    <MaterialIcons
+                      name={isCurrentSaved ? 'bookmark' : 'bookmark-border'}
+                      size={18}
+                      color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
+                    />
+                    <Text
+                      style={[
+                        styles.saveButtonText,
+                        isCurrentSaved && styles.saveButtonTextActive,
+                      ]}
+                    >
+                      {isCurrentSaved ? 'Saved' : 'Save'}
                     </Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.optionText,
-                      userSelection && isCorrect && styles.whiteText,
-                      userSelection &&
-                        isUserChoice &&
-                        !isCorrect &&
-                        styles.whiteText,
-                    ]}
+                  </>
+                )}
+              </AnimatedPressable>
+            </View>
+
+            {Boolean(currentQuestion?.questionImage) && (
+              <AutoImage uri={currentQuestion.questionImage} />
+            )}
+
+            <View style={styles.optionsContainer}>
+              {currentQuestion?.options?.map((option, index) => {
+                const isCorrect = option === currentQuestion.correctAnswer;
+                const isUserChoice = userSelection === option;
+
+                let optionStyle = [styles.optionButton];
+                if (userSelection) {
+                  if (isCorrect) optionStyle.push(styles.optionCorrect);
+                  else if (isUserChoice) optionStyle.push(styles.optionWrong);
+                  else optionStyle.push(styles.optionDisabled);
+                }
+
+                return (
+                  <AnimatedPressable
+                    key={index}
+                    scaleTo={0.985}
+                    disabled={!!userSelection}
+                    style={optionStyle}
+                    onPress={() => handleSelection(option)}
                   >
-                    {option}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+                    <View style={styles.optionBullet}>
+                      <Text style={styles.optionBulletText}>
+                        {String.fromCharCode(65 + index)}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.optionText,
+                        userSelection && isCorrect && styles.whiteText,
+                        userSelection &&
+                          isUserChoice &&
+                          !isCorrect &&
+                          styles.whiteText,
+                      ]}
+                    >
+                      {option}
+                    </Text>
+                  </AnimatedPressable>
+                );
+              })}
+            </View>
+          </Animated.View>
+
+          {userSelection && (
+            <SlideInView from="bottom" distance={10} duration={240}>
+              <View style={styles.explanationCard}>
+                <Text style={styles.explanationTitle}>
+                  💡 Detailed Solution Matrix
+                </Text>
+                <Text style={styles.explanationText}>
+                  {currentQuestion?.explanation}
+                </Text>
+                {Boolean(currentQuestion?.explanationImage) && (
+                  <AutoImage uri={currentQuestion.explanationImage} />
+                )}
+              </View>
+            </SlideInView>
+          )}
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <AnimatedPressable
+            scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+            disabled={currentIndex === 0}
+            style={[styles.footerButton, currentIndex === 0 && styles.disabledButton]}
+            onPress={handlePrevious}
+          >
+            <Text style={styles.footerButtonText}>← Prev</Text>
+          </AnimatedPressable>
+
+          {currentIndex === questions.length - 1 ? (
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+              style={[styles.submitButton, isSubmitting && styles.disabledButton]}
+              onPress={handleSubmitTest}
+              disabled={isSubmitting}
+            >
+              <Text style={styles.submitText}>
+                {isSubmitting ? 'Submitting...' : 'Submit Evaluation'}
+              </Text>
+            </AnimatedPressable>
+          ) : (
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+              style={styles.footerButton}
+              onPress={handleNext}
+            >
+              <Text style={styles.footerButtonText}>Next →</Text>
+            </AnimatedPressable>
+          )}
         </View>
 
-        {userSelection && (
-          <View style={styles.explanationCard}>
-            <Text style={styles.explanationTitle}>
-              💡 Detailed Solution Matrix
-            </Text>
-            <Text style={styles.explanationText}>
-              {currentQuestion?.explanation}
-            </Text>
-            {Boolean(currentQuestion?.explanationImage) && (
-              <AutoImage uri={currentQuestion.explanationImage} />
-            )}
-          </View>
-        )}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <TouchableOpacity
-          disabled={currentIndex === 0}
-          style={[styles.footerButton, currentIndex === 0 && styles.disabledButton]}
-          onPress={handlePrevious}
-        >
-          <Text style={styles.footerButtonText}>← Prev</Text>
-        </TouchableOpacity>
-
-        {currentIndex === questions.length - 1 ? (
-          <TouchableOpacity
-            style={[styles.submitButton, isSubmitting && styles.disabledButton]}
-            onPress={handleSubmitTest}
-            disabled={isSubmitting}
-          >
-            <Text style={styles.submitText}>
-              {isSubmitting ? 'Submitting...' : 'Submit Evaluation'}
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity style={styles.footerButton} onPress={handleNext}>
-            <Text style={styles.footerButtonText}>Next →</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* LEAVE TEST CONFIRMATION MODAL */}
-      <PYQLeaveModal
-        visible={showLeaveModal}
-        attemptedCount={Object.keys(answers).length}
-        totalQuestions={questions.length}
-        currentIndex={currentIndex}
-        onResume={handleResume}
-        onSaveAndLeave={handleSaveAndLeave}
-        onDiscardAndLeave={handleDiscardAndLeave}
-        isSaving={isSavingLeave}
-        isDiscarding={isDiscardingLeave}
-      />
+        {/* LEAVE TEST CONFIRMATION MODAL */}
+        <PYQLeaveModal
+          visible={showLeaveModal}
+          attemptedCount={Object.keys(answers).length}
+          totalQuestions={questions.length}
+          currentIndex={currentIndex}
+          onResume={handleResume}
+          onSaveAndLeave={handleSaveAndLeave}
+          onDiscardAndLeave={handleDiscardAndLeave}
+          isSaving={isSavingLeave}
+          isDiscarding={isDiscardingLeave}
+        />
+      </AnimatedScreen>
     </SafeAreaView>
   );
 };

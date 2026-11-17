@@ -1,17 +1,21 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useTheme } from '../context/ThemeContext';
+import { AnimatedPressable } from '../animations/AnimatedPressable';
+import { ANIMATION_CONFIG } from '../animations/animationConfig';
+import { useReducedMotion } from '../animations/useReducedMotion';
 
 /**
  * Leave Test Session Confirmation Modal (Matches Web Parity & Screenshot)
+ * Enhanced with smooth native enter/exit transitions and press micro-interactions.
  *
  * @param {Object} props
  * @param {boolean} props.visible - Modal visibility
@@ -38,20 +42,70 @@ const PYQLeaveModal = ({
   const { theme } = useTheme();
   const isDark = theme?.mode === 'dark';
   const styles = createStyles(isDark);
+  const reduceMotion = useReducedMotion();
+
+  const [modalVisible, setModalVisible] = useState(visible);
+  const animValue = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setModalVisible(true);
+      if (reduceMotion) {
+        animValue.setValue(1);
+      } else {
+        animValue.setValue(0);
+        Animated.timing(animValue, {
+          toValue: 1,
+          duration: ANIMATION_CONFIG.duration.quick,
+          easing: ANIMATION_CONFIG.easing.easeOut,
+          useNativeDriver: ANIMATION_CONFIG.useNativeDriver,
+        }).start();
+      }
+    } else {
+      if (reduceMotion) {
+        animValue.setValue(0);
+        setModalVisible(false);
+      } else {
+        Animated.timing(animValue, {
+          toValue: 0,
+          duration: ANIMATION_CONFIG.duration.instant,
+          easing: ANIMATION_CONFIG.easing.accelerate,
+          useNativeDriver: ANIMATION_CONFIG.useNativeDriver,
+        }).start(() => {
+          setModalVisible(false);
+        });
+      }
+    }
+  }, [visible, animValue, reduceMotion]);
+
+  if (!modalVisible) return null;
+
+  const cardScale = animValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: [ANIMATION_CONFIG.scale.modalInitial, 1],
+  });
 
   const remainingCount = Math.max(0, totalQuestions - attemptedCount);
   const currentQDisplay = `${Math.min(currentIndex + 1, totalQuestions)}/${totalQuestions}`;
 
   return (
     <Modal
-      visible={visible}
+      visible={modalVisible}
       transparent
-      animationType="fade"
+      animationType="none"
       statusBarTranslucent
       onRequestClose={onResume}
     >
-      <View style={styles.overlay}>
-        <View style={styles.card}>
+      <Animated.View style={[styles.overlay, { opacity: animValue }]}>
+        <Animated.View
+          style={[
+            styles.card,
+            {
+              transform: [{ scale: reduceMotion ? 1 : cardScale }],
+              opacity: animValue,
+            },
+          ]}
+        >
           {/* 1. WARNING ICON CIRCLE */}
           <View style={styles.iconCircle}>
             <MaterialIcons name="warning" size={28} color="#F59E0B" />
@@ -92,8 +146,8 @@ const PYQLeaveModal = ({
           {/* 5. ACTION BUTTONS */}
           <View style={styles.actionsContainer}>
             {/* BUTTON 1: CONTINUE SOLVING (RESUME) */}
-            <TouchableOpacity
-              activeOpacity={0.85}
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               disabled={isSaving || isDiscarding}
               style={styles.resumeButton}
               onPress={onResume}
@@ -101,11 +155,11 @@ const PYQLeaveModal = ({
               <Text style={styles.resumeButtonText}>
                 Continue Solving (Resume)
               </Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
 
             {/* BUTTON 2: SAVE & LEAVE */}
-            <TouchableOpacity
-              activeOpacity={0.85}
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               disabled={isSaving || isDiscarding}
               style={styles.saveLeaveButton}
               onPress={onSaveAndLeave}
@@ -115,11 +169,11 @@ const PYQLeaveModal = ({
               ) : (
                 <Text style={styles.saveLeaveButtonText}>Save & Leave</Text>
               )}
-            </TouchableOpacity>
+            </AnimatedPressable>
 
             {/* BUTTON 3: DISCARD PROGRESS & LEAVE */}
-            <TouchableOpacity
-              activeOpacity={0.7}
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               disabled={isSaving || isDiscarding}
               style={styles.discardButton}
               onPress={onDiscardAndLeave}
@@ -131,15 +185,15 @@ const PYQLeaveModal = ({
                   Discard Progress & Leave
                 </Text>
               )}
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   );
 };
 
-export default PYQLeaveModal;
+export default React.memo(PYQLeaveModal);
 
 const createStyles = (isDark) =>
   StyleSheet.create({

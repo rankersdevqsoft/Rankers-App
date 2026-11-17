@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 
 import {
+  Animated,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   ScrollView,
 } from 'react-native';
@@ -13,12 +13,18 @@ import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTheme } from '../context/ThemeContext';
-
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
-import { httpRequest } from '../redux/Action'; // adjust path to match your actual redux action file
-import { API_END_POINTS } from '../api/ApiEndPonts'; // adjust path to your actual ApiEndPonts file
-import {getSocket} from '../socket/socketManager'; // adjust path to match your actual socketManager.js
+import { httpRequest } from '../redux/Action';
+import { API_END_POINTS } from '../api/ApiEndPonts';
+import { getSocket } from '../socket/socketManager';
+import {
+  AnimatedScreen,
+  SlideInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+  useReducedMotion,
+} from '../animations';
 
 const DashboardScreen = ({ navigation }) => {
   // =====================================================
@@ -27,8 +33,29 @@ const DashboardScreen = ({ navigation }) => {
 
   const { theme } = useTheme();
   const dispatch = useDispatch();
+  const reduceMotion = useReducedMotion();
 
   const [unreadCount, setUnreadCount] = useState(0);
+
+  // Bell badge animation
+  const bellScaleAnim = useRef(new Animated.Value(1)).current;
+
+  const triggerBellBounce = useCallback(() => {
+    if (reduceMotion) return;
+    Animated.sequence([
+      Animated.timing(bellScaleAnim, {
+        toValue: 1.25,
+        duration: 140,
+        useNativeDriver: true,
+      }),
+      Animated.spring(bellScaleAnim, {
+        toValue: 1,
+        tension: 140,
+        friction: 6,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [bellScaleAnim, reduceMotion]);
 
   // =====================================================
   // UNREAD NOTIFICATION COUNT
@@ -38,14 +65,19 @@ const DashboardScreen = ({ navigation }) => {
     dispatch(
       httpRequest({
         key: API_END_POINTS.getUserNotifications.KEY,
-        onSuccess: (res) => setUnreadCount(res?.unreadCount || 0),
+        onSuccess: (res) => {
+          const count = res?.unreadCount || 0;
+          setUnreadCount(count);
+          if (count > 0) {
+            triggerBellBounce();
+          }
+        },
         onError: () => {},
       })
     );
-  }, [dispatch]);
+  }, [dispatch, triggerBellBounce]);
 
   // Refresh count every time the user comes back to Dashboard
-  // (e.g. after reading notifications on the Notifications screen)
   useFocusEffect(
     useCallback(() => {
       fetchUnreadCount();
@@ -56,14 +88,16 @@ const DashboardScreen = ({ navigation }) => {
   useEffect(() => {
     const socket = getSocket();
     if (!socket) return;
- 
+
     const handleNewNotification = () => {
       setUnreadCount((prev) => prev + 1);
+      triggerBellBounce();
     };
- 
+
     socket.on('notification:new', handleNewNotification);
     return () => socket.off('notification:new', handleNewNotification);
-  }, []);
+  }, [triggerBellBounce]);
+
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
@@ -74,542 +108,506 @@ const DashboardScreen = ({ navigation }) => {
         },
       ]}
     >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
-        {/* Header */}
-
-       {/* Header */}
-<View style={styles.header}>
-  <View>
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-      }}
-    >
-      <Text
-        style={[
-          styles.greeting,
-          {
-            color: theme.textSecondary,
-            marginBottom: 0,
-          },
-        ]}
-      >
-        Welcome Back
-      </Text>
-
-      <MaterialIcons
-        name="waving-hand"
-        size={18}
-        color={theme.primary}
-        style={{
-          marginLeft: 6,
-        }}
-      />
-    </View>
-
-    <Text
-      style={[
-        styles.title,
-        {
-          color: theme.text,
-        },
-      ]}
-    >
-      Rankers
-    </Text>
-  </View>
-
-  {/* Right Side Actions */}
-  <View style={styles.headerActions}>
-
-    {/* Notification Bell */}
-    <TouchableOpacity
-      activeOpacity={0.7}
-      onPress={() => navigation.navigate('Notifications')}
-      style={[
-        styles.notificationButton,
-        {
-          backgroundColor: theme.card,
-          borderColor: theme.border,
-        },
-      ]}
-    >
-      <MaterialIcons
-        name="notifications-none"
-        size={27}
-        color={theme.text}
-      />
-
-      {/* Notification Badge */}
-      {unreadCount > 0 && (
-        <View
-          style={[
-            styles.notificationBadge,
-            {
-              backgroundColor: theme.primary,
-            },
-          ]}
+      <AnimatedScreen>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
         >
-          <Text style={styles.notificationBadgeText}>
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </Text>
-        </View>
-      )}
-    </TouchableOpacity>
+          {/* Header */}
+          <SlideInView from="top" distance={12} duration={300}>
+            <View style={styles.header}>
+              <View>
+                <View style={styles.headerGreetingRow}>
+                  <Text
+                    style={[
+                      styles.greeting,
+                      {
+                        color: theme.textSecondary,
+                        marginBottom: 0,
+                      },
+                    ]}
+                  >
+                    Welcome Back
+                  </Text>
 
-    {/* Profile */}
-    <TouchableOpacity
-      activeOpacity={0.7}
-      onPress={() => navigation.navigate('Account')}
-      style={[
-        styles.profileCircle,
-        {
-          backgroundColor: theme.primary,
-        },
-      ]}
-    >
-      <Text style={styles.profileText}>A</Text>
-    </TouchableOpacity>
+                  <MaterialIcons
+                    name="waving-hand"
+                    size={18}
+                    color={theme.primary}
+                    style={styles.greetingHand}
+                  />
+                </View>
 
-  </View>
-</View>
+                <Text
+                  style={[
+                    styles.title,
+                    {
+                      color: theme.text,
+                    },
+                  ]}
+                >
+                  Rankers
+                </Text>
+              </View>
 
-        {/* Welcome Card */}
+              {/* Right Side Actions */}
+              <View style={styles.headerActions}>
+                {/* Notification Bell */}
+                <AnimatedPressable
+                  scaleTo={0.92}
+                  onPress={() => navigation.navigate('Notifications')}
+                  style={[
+                    styles.notificationButton,
+                    {
+                      backgroundColor: theme.card,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <Animated.View style={{ transform: [{ scale: bellScaleAnim }] }}>
+                    <MaterialIcons
+                      name="notifications-none"
+                      size={27}
+                      color={theme.text}
+                    />
 
-        <View
-          style={[
-            styles.welcomeCard,
-            {
-              backgroundColor: theme.primary,
-            },
-          ]}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-            }}
-          >
-            <Text
+                    {/* Notification Badge */}
+                    {unreadCount > 0 && (
+                      <View
+                        style={[
+                          styles.notificationBadge,
+                          {
+                            backgroundColor: theme.primary,
+                          },
+                        ]}
+                      >
+                        <Text style={styles.notificationBadgeText}>
+                          {unreadCount > 9 ? '9+' : unreadCount}
+                        </Text>
+                      </View>
+                    )}
+                  </Animated.View>
+                </AnimatedPressable>
+
+                {/* Profile Circle */}
+                <AnimatedPressable
+                  scaleTo={0.92}
+                  onPress={() => navigation.navigate('Account')}
+                  style={[
+                    styles.profileCircle,
+                    {
+                      backgroundColor: theme.primary,
+                    },
+                  ]}
+                >
+                  <Text style={styles.profileText}>A</Text>
+                </AnimatedPressable>
+              </View>
+            </View>
+          </SlideInView>
+
+          {/* Welcome Card */}
+          <SlideInView from="bottom" distance={14} delay={60}>
+            <View
               style={[
-                styles.welcomeTitle,
+                styles.welcomeCard,
                 {
-                  marginBottom: 0,
+                  backgroundColor: theme.primary,
                 },
               ]}
             >
-              Prepare. Practice. Rank.
-            </Text>
+              <View style={styles.welcomeTitleRow}>
+                <Text
+                  style={[
+                    styles.welcomeTitle,
+                    {
+                      marginBottom: 0,
+                    },
+                  ]}
+                >
+                  Prepare. Practice. Rank.
+                </Text>
 
-            <MaterialIcons
-              name="rocket-launch"
-              size={20}
-              color="#ffffff"
-              style={{
-                marginLeft: 8,
-              }}
-            />
-          </View>
+                <MaterialIcons
+                  name="rocket-launch"
+                  size={20}
+                  color="#ffffff"
+                  style={styles.welcomeRocket}
+                />
+              </View>
 
-          <Text style={styles.welcomeSubtitle}>
-            Continue your preparation and improve your performance every day.
-          </Text>
-        </View>
+              <Text style={styles.welcomeSubtitle}>
+                Continue your preparation and improve your performance every day.
+              </Text>
+            </View>
+          </SlideInView>
 
-        {/* Quick Stats */}
-
-        <Text
-          style={[
-            styles.sectionTitle,
-            {
-              color: theme.text,
-            },
-          ]}
-        >
-          Your Progress
-        </Text>
-
-        <View style={styles.statsRow}>
-          {/* Tests */}
-
-          <View
-            style={[
-              styles.statCard,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-            ]}
-          >
+          {/* Quick Stats Section */}
+          <SlideInView from="bottom" distance={12} delay={120}>
             <Text
               style={[
-                styles.statNumber,
-                {
-                  color: theme.primary,
-                },
-              ]}
-            >
-              0
-            </Text>
-
-            <Text
-              style={[
-                styles.statLabel,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Tests
-            </Text>
-          </View>
-
-          {/* Questions */}
-
-          <View
-            style={[
-              styles.statCard,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.statNumber,
-                {
-                  color: theme.primary,
-                },
-              ]}
-            >
-              0
-            </Text>
-
-            <Text
-              style={[
-                styles.statLabel,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Questions
-            </Text>
-          </View>
-
-          {/* Accuracy */}
-
-          <View
-            style={[
-              styles.statCard,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.statNumber,
-                {
-                  color: theme.primary,
-                },
-              ]}
-            >
-              0%
-            </Text>
-
-            <Text
-              style={[
-                styles.statLabel,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Accuracy
-            </Text>
-          </View>
-        </View>
-
-        {/* Quick Actions */}
-
-        <Text
-          style={[
-            styles.sectionTitle,
-            {
-              color: theme.text,
-            },
-          ]}
-        >
-          Quick Actions
-        </Text>
-
-        {/* =============================================
-            PRACTICE PYQ
-        ============================================= */}
-
-        <TouchableOpacity
-          style={[
-            styles.actionCard,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('PYQ')}
-        >
-          <View
-            style={[
-              styles.actionIcon,
-              {
-                backgroundColor: theme.primaryLight,
-              },
-            ]}
-          >
-            <MaterialIcons name="menu-book" size={25} color={theme.primary} />
-          </View>
-
-          <View style={styles.actionContent}>
-            <Text
-              style={[
-                styles.actionTitle,
+                styles.sectionTitle,
                 {
                   color: theme.text,
                 },
               ]}
             >
-              Practice PYQs
+              Your Progress
             </Text>
 
+            <View style={styles.statsRow}>
+              {/* Tests */}
+              <View
+                style={[
+                  styles.statCard,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statNumber,
+                    {
+                      color: theme.primary,
+                    },
+                  ]}
+                >
+                  0
+                </Text>
+
+                <Text
+                  style={[
+                    styles.statLabel,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Tests
+                </Text>
+              </View>
+
+              {/* Questions */}
+              <View
+                style={[
+                  styles.statCard,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statNumber,
+                    {
+                      color: theme.primary,
+                    },
+                  ]}
+                >
+                  0
+                </Text>
+
+                <Text
+                  style={[
+                    styles.statLabel,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Questions
+                </Text>
+              </View>
+
+              {/* Accuracy */}
+              <View
+                style={[
+                  styles.statCard,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statNumber,
+                    {
+                      color: theme.primary,
+                    },
+                  ]}
+                >
+                  0%
+                </Text>
+
+                <Text
+                  style={[
+                    styles.statLabel,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Accuracy
+                </Text>
+              </View>
+            </View>
+          </SlideInView>
+
+          {/* Quick Actions Header */}
+          <SlideInView from="bottom" distance={12} delay={180}>
             <Text
               style={[
-                styles.actionSubtitle,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Practice previous year questions
-            </Text>
-          </View>
-
-          <Text
-            style={[
-              styles.arrow,
-              {
-                color: theme.primary,
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="arrow-forward"
-              size={22}
-              color={theme.primary}
-            />
-          </Text>
-        </TouchableOpacity>
-
-        {/* =============================================
-            TAKE TEST
-        ============================================= */}
-
-        <TouchableOpacity
-          style={[
-            styles.actionCard,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('ComingSoonScreen')}
-        >
-          <View
-            style={[
-              styles.actionIcon,
-              {
-                backgroundColor: theme.primaryLight,
-              },
-            ]}
-          >
-            <MaterialIcons name="quiz" size={25} color={theme.primary} />
-          </View>
-
-          <View style={styles.actionContent}>
-            <Text
-              style={[
-                styles.actionTitle,
-                {
-                  color: theme.text,
-                },
-              ]}
-            >
-              Take a Test
-            </Text>
-
-            <Text
-              style={[
-                styles.actionSubtitle,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Test your preparation
-            </Text>
-          </View>
-
-          <Text
-            style={[
-              styles.arrow,
-              {
-                color: theme.primary,
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="arrow-forward"
-              size={22}
-              color={theme.primary}
-            />
-          </Text>
-        </TouchableOpacity>
-
-        {/* =============================================
-            VIEW PERFORMANCE
-        ============================================= */}
-
-        <TouchableOpacity
-          style={[
-            styles.actionCard,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('ViewScoreScreen')}
-        >
-          <View
-            style={[
-              styles.actionIcon,
-              {
-                backgroundColor: theme.primaryLight,
-              },
-            ]}
-          >
-            <MaterialIcons name="bar-chart" size={25} color={theme.primary} />
-          </View>
-
-          <View style={styles.actionContent}>
-            <Text
-              style={[
-                styles.actionTitle,
+                styles.sectionTitle,
                 {
                   color: theme.text,
                 },
               ]}
             >
-              View Performance
+              Quick Actions
             </Text>
+          </SlideInView>
 
-            <Text
+          {/* PRACTICE PYQ */}
+          <SlideInView from="bottom" distance={14} delay={220}>
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.cardPressed}
               style={[
-                styles.actionSubtitle,
+                styles.actionCard,
                 {
-                  color: theme.textSecondary,
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
                 },
               ]}
+              onPress={() => navigation.navigate('PYQ')}
             >
-              Check your preparation progress
-            </Text>
-          </View>
+              <View
+                style={[
+                  styles.actionIcon,
+                  {
+                    backgroundColor: theme.primaryLight,
+                  },
+                ]}
+              >
+                <MaterialIcons name="menu-book" size={25} color={theme.primary} />
+              </View>
 
-          <MaterialIcons name="arrow-forward" size={22} color={theme.primary} />
-        </TouchableOpacity>
+              <View style={styles.actionContent}>
+                <Text
+                  style={[
+                    styles.actionTitle,
+                    {
+                      color: theme.text,
+                    },
+                  ]}
+                >
+                  Practice PYQs
+                </Text>
 
-        {/* =============================================
-            SAVED QUESTIONS
-        ============================================= */}
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Practice previous year questions
+                </Text>
+              </View>
 
-        <TouchableOpacity
-          style={[
-            styles.actionCard,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('SavedQuestionsScreen')}
-        >
-          <View
-            style={[
-              styles.actionIcon,
-              {
-                backgroundColor: theme.primaryLight,
-              },
-            ]}
-          >
-            <MaterialIcons name="bookmark" size={25} color={theme.primary} />
-          </View>
+              <MaterialIcons
+                name="arrow-forward"
+                size={22}
+                color={theme.primary}
+              />
+            </AnimatedPressable>
+          </SlideInView>
 
-          <View style={styles.actionContent}>
-            <Text
+          {/* TAKE TEST */}
+          <SlideInView from="bottom" distance={14} delay={280}>
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.cardPressed}
               style={[
-                styles.actionTitle,
+                styles.actionCard,
                 {
-                  color: theme.text,
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
                 },
               ]}
+              onPress={() => navigation.navigate('ComingSoonScreen')}
             >
-              Saved Questions
-            </Text>
+              <View
+                style={[
+                  styles.actionIcon,
+                  {
+                    backgroundColor: theme.primaryLight,
+                  },
+                ]}
+              >
+                <MaterialIcons name="quiz" size={25} color={theme.primary} />
+              </View>
 
-            <Text
+              <View style={styles.actionContent}>
+                <Text
+                  style={[
+                    styles.actionTitle,
+                    {
+                      color: theme.text,
+                    },
+                  ]}
+                >
+                  Take a Test
+                </Text>
+
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Test your preparation
+                </Text>
+              </View>
+
+              <MaterialIcons
+                name="arrow-forward"
+                size={22}
+                color={theme.primary}
+              />
+            </AnimatedPressable>
+          </SlideInView>
+
+          {/* VIEW PERFORMANCE */}
+          <SlideInView from="bottom" distance={14} delay={340}>
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.cardPressed}
               style={[
-                styles.actionSubtitle,
+                styles.actionCard,
                 {
-                  color: theme.textSecondary,
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
                 },
               ]}
+              onPress={() => navigation.navigate('ViewScoreScreen')}
             >
-              Review your bookmarked questions
-            </Text>
-          </View>
+              <View
+                style={[
+                  styles.actionIcon,
+                  {
+                    backgroundColor: theme.primaryLight,
+                  },
+                ]}
+              >
+                <MaterialIcons name="bar-chart" size={25} color={theme.primary} />
+              </View>
 
-          <MaterialIcons name="arrow-forward" size={22} color={theme.primary} />
-        </TouchableOpacity>
+              <View style={styles.actionContent}>
+                <Text
+                  style={[
+                    styles.actionTitle,
+                    {
+                      color: theme.text,
+                    },
+                  ]}
+                >
+                  View Performance
+                </Text>
 
-        {/* =============================================
-            APP FOOTER (PAYTM STYLE)
-        ============================================= */}
-        
-        <View style={styles.footerContainer}>
-          <Text style={[styles.footerBrand, { color: theme.textSecondary }]}>
-            Rankers
-          </Text>
-          
-          <View style={styles.footerTaglineRow}>
-            <Text style={[styles.footerTagline, { color: theme.textSecondary }]}>
-              India ka apna education system
-            </Text>
-            <Text style={styles.footerFlag}> 🇮🇳</Text>
-          </View>
-          
-          <Text style={[styles.footerVersion, { color: theme.textSecondary }]}>
-            App Version 1.0.0  •  © 2026
-          </Text>
-        </View>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Check your preparation progress
+                </Text>
+              </View>
 
-      </ScrollView>
+              <MaterialIcons name="arrow-forward" size={22} color={theme.primary} />
+            </AnimatedPressable>
+          </SlideInView>
+
+          {/* SAVED QUESTIONS */}
+          <SlideInView from="bottom" distance={14} delay={400}>
+            <AnimatedPressable
+              scaleTo={ANIMATION_CONFIG.scale.cardPressed}
+              style={[
+                styles.actionCard,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
+              ]}
+              onPress={() => navigation.navigate('SavedQuestionsScreen')}
+            >
+              <View
+                style={[
+                  styles.actionIcon,
+                  {
+                    backgroundColor: theme.primaryLight,
+                  },
+                ]}
+              >
+                <MaterialIcons name="bookmark" size={25} color={theme.primary} />
+              </View>
+
+              <View style={styles.actionContent}>
+                <Text
+                  style={[
+                    styles.actionTitle,
+                    {
+                      color: theme.text,
+                    },
+                  ]}
+                >
+                  Saved Questions
+                </Text>
+
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Review your bookmarked questions
+                </Text>
+              </View>
+
+              <MaterialIcons name="arrow-forward" size={22} color={theme.primary} />
+            </AnimatedPressable>
+          </SlideInView>
+
+          {/* APP FOOTER */}
+          <SlideInView from="bottom" distance={10} delay={450}>
+            <View style={styles.footerContainer}>
+              <Text style={[styles.footerBrand, { color: theme.textSecondary }]}>
+                Rankers
+              </Text>
+
+              <View style={styles.footerTaglineRow}>
+                <Text style={[styles.footerTagline, { color: theme.textSecondary }]}>
+                  India ka apna education system
+                </Text>
+                <Text style={styles.footerFlag}> 🇮🇳</Text>
+              </View>
+
+              <Text style={[styles.footerVersion, { color: theme.textSecondary }]}>
+                App Version 1.0.0 • © 2026
+              </Text>
+            </View>
+          </SlideInView>
+        </ScrollView>
+      </AnimatedScreen>
     </SafeAreaView>
   );
 };
@@ -637,6 +635,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 24,
+  },
+
+  headerGreetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  greetingHand: {
+    marginLeft: 6,
   },
 
   greeting: {
@@ -673,6 +680,15 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
 
+  welcomeTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  welcomeRocket: {
+    marginLeft: 8,
+  },
+
   welcomeTitle: {
     color: '#fff',
     fontSize: 20,
@@ -683,6 +699,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     fontSize: 14,
     lineHeight: 21,
+    marginTop: 6,
   },
 
   // ===================================================
@@ -770,85 +787,70 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
 
-  arrow: {
-    fontSize: 22,
-    fontWeight: '600',
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
 
-  headerActions: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: 10,
-},
+  notificationButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    position: 'relative',
+  },
 
-notificationButton: {
-  width: 46,
-  height: 46,
-  borderRadius: 23,
-  justifyContent: 'center',
-  alignItems: 'center',
-  borderWidth: 1,
-  position: 'relative',
-},
+  notificationBadge: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+  },
 
-notificationBadge: {
-  position: 'absolute',
-  top: 5,
-  right: 5,
-  minWidth: 17,
-  height: 17,
-  borderRadius: 9,
-  justifyContent: 'center',
-  alignItems: 'center',
-  paddingHorizontal: 3,
-},
-
-notificationBadgeText: {
-  color: '#fff',
-  fontSize: 9,
-  fontWeight: '800',
-},
-
-  // ===================================================
-  // FOOTER (PAYTM STYLE)
-  // ===================================================
+  notificationBadgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '800',
+  },
 
   footerContainer: {
-    marginTop: 45,
-    marginBottom: 10,
     alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 20,
+    paddingVertical: 16,
   },
 
   footerBrand: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 6,
-    opacity: 0.6,
+    letterSpacing: 0.5,
   },
 
   footerTaglineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 10,
+    marginTop: 4,
   },
 
   footerTagline: {
-    fontSize: 13,
-    fontWeight: '600',
-    opacity: 0.7,
+    fontSize: 12,
+    fontWeight: '500',
   },
 
   footerFlag: {
-    fontSize: 14,
-    marginLeft: 4,
+    fontSize: 12,
   },
 
   footerVersion: {
     fontSize: 11,
-    fontWeight: '500',
-    opacity: 0.4,
+    marginTop: 6,
   },
 });
 

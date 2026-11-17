@@ -1,6 +1,7 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 
 import {
+  Animated,
   Modal,
   ScrollView,
   StyleSheet,
@@ -19,6 +20,13 @@ import { API_END_POINTS } from '../api/ApiEndPonts';
 import { trackClick } from '../utils/trackClick';
 import { getStoredOrCurrentFCMToken, deleteFCMToken } from '../services/firebase';
 import { navigationRef } from '../navigation/navigationRef';
+import {
+  AnimatedScreen,
+  SlideInView,
+  AnimatedPressable,
+  ANIMATION_CONFIG,
+  useReducedMotion,
+} from '../animations';
 
 
 const menuItems = [
@@ -73,9 +81,57 @@ const UserSidebarScreen = ({ navigation, route }) => {
   const dispatch = useDispatch();
 
   const { theme, isDark, toggleTheme } = useTheme();
+  const reduceMotion = useReducedMotion();
 
   const [logoutModal, setLogoutModal] = useState(false);
+  const [modalRendered, setModalRendered] = useState(false);
+  const modalAnim = useRef(new Animated.Value(0)).current;
+  const toggleAnim = useRef(new Animated.Value(isDark ? 20 : 0)).current;
   const logoutInProgress = useRef(false);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      toggleAnim.setValue(isDark ? 20 : 0);
+      return;
+    }
+    Animated.spring(toggleAnim, {
+      toValue: isDark ? 20 : 0,
+      tension: 100,
+      friction: 10,
+      useNativeDriver: true,
+    }).start();
+  }, [isDark, toggleAnim, reduceMotion]);
+
+  useEffect(() => {
+    if (logoutModal) {
+      setModalRendered(true);
+      if (reduceMotion) {
+        modalAnim.setValue(1);
+      } else {
+        modalAnim.setValue(0);
+        Animated.timing(modalAnim, {
+          toValue: 1,
+          duration: ANIMATION_CONFIG.duration.quick,
+          easing: ANIMATION_CONFIG.easing.easeOut,
+          useNativeDriver: true,
+        }).start();
+      }
+    } else {
+      if (reduceMotion) {
+        modalAnim.setValue(0);
+        setModalRendered(false);
+      } else {
+        Animated.timing(modalAnim, {
+          toValue: 0,
+          duration: ANIMATION_CONFIG.duration.instant,
+          easing: ANIMATION_CONFIG.easing.accelerate,
+          useNativeDriver: true,
+        }).start(() => {
+          setModalRendered(false);
+        });
+      }
+    }
+  }, [logoutModal, modalAnim, reduceMotion]);
 
   const currentRoute = route?.name;
 
@@ -189,415 +245,418 @@ for (const key of keysToRemove) {
         },
       ]}
     >
-
-      <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <View style={styles.brandContainer}>
-            <View
-              style={[
-                styles.brandIcon,
-                {
-                  backgroundColor: theme.primary,
-                },
-              ]}
-            >
-              <Text style={styles.brandIconText}>R</Text>
-            </View>
-
-            <View>
-              <Text
-                style={[
-                  styles.logoText,
-                  {
-                    color: theme.text,
-                  },
-                ]}
-              >
-                Rankers
-              </Text>
-
-              <Text
-                style={[
-                  styles.logoSubText,
-                  {
-                    color: theme.textSecondary,
-                  },
-                ]}
-              >
-                NEET Preparation
-              </Text>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.closeButton,
-              {
-                backgroundColor: isDark ? '#334155' : '#f1f5f9',
-              },
-            ]}
-            onPress={() => navigation.goBack()}
-          >
-            <MaterialIcons name="close" size={20} color={theme.text} />
-          </TouchableOpacity>
-        </View>
-
-        {/* DIVIDER */}
-
-        <View
-          style={[
-            styles.divider,
-            {
-              backgroundColor: theme.border,
-            },
-          ]}
-        />
-      </View>
-
-      <Text
-        style={[
-          styles.sectionTitle,
-          {
-            color: theme.textSecondary,
-          },
-        ]}
-      >
-        MENU
-      </Text>
-
-      <ScrollView
-        style={styles.navigation}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.navigationContent}
-      >
-        {menuItems.map((item, index) => {
-          const active = currentRoute === item.route;
-
-          return (
-            <TouchableOpacity
-              key={index}
-              activeOpacity={0.8}
-              style={[
-                styles.menuItem,
-
-                {
-                  backgroundColor: active ? theme.primary : 'transparent',
-                },
-
-                active && {
-                  shadowColor: theme.primary,
-
-                  shadowOffset: {
-                    width: 0,
-                    height: 4,
-                  },
-
-                  shadowOpacity: 0.18,
-
-                  shadowRadius: 8,
-
-                  elevation: 3,
-                },
-              ]}
-              onPress={() => handleNavigation(item.route, item.name)}
-            >
-              {/* ICON */}
-
+      <AnimatedScreen>
+        <View style={styles.header}>
+          <View style={styles.headerTop}>
+            <View style={styles.brandContainer}>
               <View
                 style={[
-                  styles.menuIconContainer,
-
+                  styles.brandIcon,
                   {
-                    backgroundColor: active
-                      ? 'rgba(255,255,255,0.16)'
-                      : theme.surface,
-                  },
-
-                  {
-                    borderColor: active ? 'transparent' : theme.border,
+                    backgroundColor: theme.primary,
                   },
                 ]}
               >
-                <MaterialIcons
-                  name={item.icon}
-                  size={21}
-                  color={active ? '#ffffff' : theme.textSecondary}
-                />
+                <Text style={styles.brandIconText}>R</Text>
               </View>
 
-              {/* LABEL */}
-
-              <Text
-                style={[
-                  styles.menuLabel,
-
-                  {
-                    color: active ? '#ffffff' : theme.text,
-                  },
-
-                  active && styles.activeMenuLabel,
-                ]}
-              >
-                {item.name}
-              </Text>
-
-              {/* ACTIVE ARROW */}
-
-              {active && <Text style={styles.activeArrow}>›</Text>}
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
-      <View style={styles.footer}>
-
-        <View
-          style={[
-            styles.themeRow,
-            {
-              backgroundColor: theme.card,
-
-              borderColor: theme.border,
-            },
-          ]}
-        >
-          <View style={styles.themeLeft}>
-            <View
-              style={[
-                styles.themeIconContainer,
-                {
-                  backgroundColor: theme.primaryLight,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name={isDark ? 'dark-mode' : 'light-mode'}
-                size={20}
-                color={theme.primary}
-              />
-            </View>
-
-            <View>
-              <MaterialIcons
-                name={isDark ? 'dark-mode' : 'light-mode'}
-                size={13}
-                color={theme.primary}
-              />
-
-              <Text
-                style={[
-                  styles.themeSubtitle,
-                  {
-                    color: theme.textSecondary,
-                  },
-                ]}
-              >
-                {isDark
-                  ? 'Dark appearance enabled'
-                  : 'Light appearance enabled'}
-              </Text>
-            </View>
-          </View>
-
-          {/* TOGGLE */}
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={toggleTheme}
-            style={[
-              styles.toggle,
-
-              {
-                backgroundColor: isDark ? theme.primary : '#cbd5e1',
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.toggleCircle,
-
-                {
-                  transform: [
+              <View>
+                <Text
+                  style={[
+                    styles.logoText,
                     {
-                      translateX: isDark ? 20 : 0,
+                      color: theme.text,
                     },
-                  ],
+                  ]}
+                >
+                  Rankers
+                </Text>
+
+                <Text
+                  style={[
+                    styles.logoSubText,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  NEET Preparation
+                </Text>
+              </View>
+            </View>
+
+            <AnimatedPressable
+              scaleTo={0.92}
+              style={[
+                styles.closeButton,
+                {
+                  backgroundColor: isDark ? '#334155' : '#f1f5f9',
                 },
               ]}
+              onPress={() => navigation.goBack()}
             >
-              <Text style={styles.toggleCircleIcon}>
-                {isDark ? '🌙' : '☀️'}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-
-      <TouchableOpacity
-  activeOpacity={0.8}
-  style={[
-    styles.signoutButton,
-    {
-      backgroundColor: isDark
-        ? 'rgba(239,68,68,0.08)'
-        : '#fff5f5',
-      borderColor: isDark
-        ? 'rgba(239,68,68,0.25)'
-        : '#fecaca',
-    },
-  ]}
-  onPress={() =>{trackClick('Sign Out');
-     setLogoutModal(true)}}
->
-  <View style={styles.signoutIconBox}>
-    <MaterialIcons
-      name="logout"
-      size={21}
-      color={theme.danger}
-    />
-  </View>
-
-  <Text
-    style={[
-      styles.signoutText,
-      {
-        color: theme.danger,
-      },
-    ]}
-  >
-    Sign Out
-  </Text>
-</TouchableOpacity>
-      </View>
-
-     <Modal
-  visible={logoutModal}
-  transparent
-  animationType="fade"
-  onRequestClose={() => setLogoutModal(false)}
->
-  <View
-    style={[
-      styles.modalOverlay,
-      {
-        backgroundColor: theme.overlay,
-      },
-    ]}
-  >
-    <View
-      style={[
-        styles.modalBox,
-        {
-          backgroundColor: theme.card,
-          borderColor: theme.border,
-        },
-      ]}
-    >
-      <View
-        style={[
-          styles.modalHeader,
-          {
-            borderBottomColor: theme.border,
-          },
-        ]}
-      >
-        <View style={styles.modalTitleRow}>
-          <View style={styles.warningIcon}>
-            <MaterialIcons
-              name="warning"
-              size={20}
-              color="#f59e0b"
-            />
+              <MaterialIcons name="close" size={20} color={theme.text} />
+            </AnimatedPressable>
           </View>
 
-          <Text
+          {/* DIVIDER */}
+          <View
             style={[
-              styles.modalTitle,
+              styles.divider,
               {
-                color: theme.text,
+                backgroundColor: theme.border,
               },
             ]}
-          >
-            Confirm Sign Out
-          </Text>
+          />
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.8}
-          style={[
-            styles.modalClose,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-            },
-          ]}
-          onPress={() => setLogoutModal(false)}
-        >
-          <MaterialIcons
-            name="close"
-            size={18}
-            color={theme.textSecondary}
-          />
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.modalBody}>
         <Text
           style={[
-            styles.modalText,
+            styles.sectionTitle,
             {
               color: theme.textSecondary,
             },
           ]}
         >
-          Are you sure you want to sign out of your Rankers account?
+          MENU
         </Text>
 
-        <View
-          style={[
-            styles.modalActions,
-            {
-              borderTopColor: theme.border,
-            },
-          ]}
+        <ScrollView
+          style={styles.navigation}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.navigationContent}
         >
-          <TouchableOpacity
-            activeOpacity={0.8}
+          {menuItems.map((item, index) => {
+            const active = currentRoute === item.route;
+
+            return (
+              <SlideInView
+                key={index}
+                from="left"
+                distance={10}
+                delay={index < 8 ? index * 35 : 0}
+                duration={ANIMATION_CONFIG.duration.quick}
+              >
+                <AnimatedPressable
+                  scaleTo={0.98}
+                  style={[
+                    styles.menuItem,
+                    {
+                      backgroundColor: active ? theme.primary : 'transparent',
+                    },
+                    active && {
+                      shadowColor: theme.primary,
+                      shadowOffset: {
+                        width: 0,
+                        height: 4,
+                      },
+                      shadowOpacity: 0.18,
+                      shadowRadius: 8,
+                      elevation: 3,
+                    },
+                  ]}
+                  onPress={() => handleNavigation(item.route, item.name)}
+                >
+                  {/* ICON */}
+                  <View
+                    style={[
+                      styles.menuIconContainer,
+                      {
+                        backgroundColor: active
+                          ? 'rgba(255,255,255,0.16)'
+                          : theme.surface,
+                      },
+                      {
+                        borderColor: active ? 'transparent' : theme.border,
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={item.icon}
+                      size={21}
+                      color={active ? '#ffffff' : theme.textSecondary}
+                    />
+                  </View>
+
+                  {/* LABEL */}
+                  <Text
+                    style={[
+                      styles.menuLabel,
+                      {
+                        color: active ? '#ffffff' : theme.text,
+                      },
+                      active && styles.activeMenuLabel,
+                    ]}
+                  >
+                    {item.name}
+                  </Text>
+
+                  {/* ACTIVE ARROW */}
+                  {active && <Text style={styles.activeArrow}>›</Text>}
+                </AnimatedPressable>
+              </SlideInView>
+            );
+          })}
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <View
             style={[
-              styles.cancelButton,
+              styles.themeRow,
               {
-                backgroundColor: theme.surface,
+                backgroundColor: theme.card,
                 borderColor: theme.border,
               },
             ]}
-            onPress={() => setLogoutModal(false)}
           >
-            <Text
+            <View style={styles.themeLeft}>
+              <View
+                style={[
+                  styles.themeIconContainer,
+                  {
+                    backgroundColor: theme.primaryLight,
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name={isDark ? 'dark-mode' : 'light-mode'}
+                  size={20}
+                  color={theme.primary}
+                />
+              </View>
+
+              <View>
+                <MaterialIcons
+                  name={isDark ? 'dark-mode' : 'light-mode'}
+                  size={13}
+                  color={theme.primary}
+                />
+
+                <Text
+                  style={[
+                    styles.themeSubtitle,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  {isDark
+                    ? 'Dark appearance enabled'
+                    : 'Light appearance enabled'}
+                </Text>
+              </View>
+            </View>
+
+            {/* TOGGLE */}
+            <AnimatedPressable
+              scaleTo={0.94}
+              onPress={toggleTheme}
               style={[
-                styles.cancelText,
+                styles.toggle,
                 {
-                  color: theme.text,
+                  backgroundColor: isDark ? theme.primary : '#cbd5e1',
                 },
               ]}
             >
-              Cancel
-            </Text>
-          </TouchableOpacity>
+              <Animated.View
+                style={[
+                  styles.toggleCircle,
+                  {
+                    transform: [
+                      {
+                        translateX: toggleAnim,
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <Text style={styles.toggleCircleIcon}>
+                  {isDark ? '🌙' : '☀️'}
+                </Text>
+              </Animated.View>
+            </AnimatedPressable>
+          </View>
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.confirmButton}
-            onPress={handleConfirmLogout}
+          <AnimatedPressable
+            scaleTo={0.97}
+            style={[
+              styles.signoutButton,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(239,68,68,0.08)'
+                  : '#fff5f5',
+                borderColor: isDark
+                  ? 'rgba(239,68,68,0.25)'
+                  : '#fecaca',
+              },
+            ]}
+            onPress={() => {
+              trackClick('Sign Out');
+              setLogoutModal(true);
+            }}
           >
-            <Text style={styles.confirmText}>
-              Yes, Sign Out
+            <View style={styles.signoutIconBox}>
+              <MaterialIcons
+                name="logout"
+                size={21}
+                color={theme.danger}
+              />
+            </View>
+
+            <Text
+              style={[
+                styles.signoutText,
+                {
+                  color: theme.danger,
+                },
+              ]}
+            >
+              Sign Out
             </Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
-      </View>
-    </View>
-  </View>
-</Modal>
+
+        <Modal
+          visible={modalRendered}
+          transparent
+          animationType="none"
+          onRequestClose={() => setLogoutModal(false)}
+        >
+          <Animated.View
+            style={[
+              styles.modalOverlay,
+              {
+                backgroundColor: theme.overlay,
+                opacity: modalAnim,
+              },
+            ]}
+          >
+            <Animated.View
+              style={[
+                styles.modalBox,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                  transform: [
+                    {
+                      scale: reduceMotion
+                        ? 1
+                        : modalAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0.95, 1],
+                          }),
+                    },
+                  ],
+                  opacity: modalAnim,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.modalHeader,
+                  {
+                    borderBottomColor: theme.border,
+                  },
+                ]}
+              >
+                <View style={styles.modalTitleRow}>
+                  <View style={styles.warningIcon}>
+                    <MaterialIcons
+                      name="warning"
+                      size={20}
+                      color="#f59e0b"
+                    />
+                  </View>
+
+                  <Text
+                    style={[
+                      styles.modalTitle,
+                      {
+                        color: theme.text,
+                      },
+                    ]}
+                  >
+                    Confirm Sign Out
+                  </Text>
+                </View>
+
+                <AnimatedPressable
+                  scaleTo={0.9}
+                  style={[
+                    styles.modalClose,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                  onPress={() => setLogoutModal(false)}
+                >
+                  <MaterialIcons
+                    name="close"
+                    size={18}
+                    color={theme.textSecondary}
+                  />
+                </AnimatedPressable>
+              </View>
+
+              <View style={styles.modalBody}>
+                <Text
+                  style={[
+                    styles.modalText,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  Are you sure you want to sign out of your Rankers account?
+                </Text>
+
+                <View
+                  style={[
+                    styles.modalActions,
+                    {
+                      borderTopColor: theme.border,
+                    },
+                  ]}
+                >
+                  <AnimatedPressable
+                    scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                    style={[
+                      styles.cancelButton,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    onPress={() => setLogoutModal(false)}
+                  >
+                    <Text
+                      style={[
+                        styles.cancelText,
+                        {
+                          color: theme.text,
+                        },
+                      ]}
+                    >
+                      Cancel
+                    </Text>
+                  </AnimatedPressable>
+
+                  <AnimatedPressable
+                    scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                    style={styles.confirmButton}
+                    onPress={handleConfirmLogout}
+                  >
+                    <Text style={styles.confirmText}>
+                      Yes, Sign Out
+                    </Text>
+                  </AnimatedPressable>
+                </View>
+              </View>
+            </Animated.View>
+          </Animated.View>
+        </Modal>
+      </AnimatedScreen>
     </SafeAreaView>
   );
 };
