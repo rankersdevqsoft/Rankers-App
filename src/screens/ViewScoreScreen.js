@@ -16,6 +16,7 @@ import { httpRequest } from '../redux/Action';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import NEETLoader from '../components/NEETLoader';
 import Pagination from '../components/Pagination';
+import ReportQuestionSheet from '../components/ReportQuestionSheet';
 import {
   AnimatedScreen,
   SlideInView,
@@ -43,6 +44,10 @@ const ViewScoreScreen = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
 
+  // --- Report States ---
+  const [reportedIds, setReportedIds] = useState(new Set());
+  const [reportModalQuestion, setReportModalQuestion] = useState(null);
+
   // ===================================================
   // FETCH LIST (On Mount)
   // ===================================================
@@ -69,6 +74,24 @@ const ViewScoreScreen = () => {
 
   useEffect(() => {
     fetchTestHistory();
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getMyQuestionReports.KEY,
+        silent: true,
+        onSuccess: (res) => {
+          const payload = res?.data?.data || res?.data || {};
+          const activeIds = Array.isArray(payload.activeReportedQuestionIds)
+            ? payload.activeReportedQuestionIds
+            : Array.isArray(payload.reports)
+            ? payload.reports
+                .filter((r) => r.status === 'pending' || r.status === 'in_review')
+                .map((r) => String(r.questionId || r.question))
+            : [];
+          setReportedIds(new Set(activeIds.map(String)));
+        },
+        onError: () => {},
+      }),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -427,10 +450,12 @@ const ViewScoreScreen = () => {
           {!detailLoading && !detailError && detailData?.answers && (
             <View style={styles.answersContainer}>
               {detailData.answers.map((answer, index) => {
+                const qId = String(answer.questionId?._id || answer.questionId || '');
                 const questionText =
                   answer.questionId?.question || 'Question text unavailable';
                 const isUnattempted = answer.selectedOption == null;
-                
+                const isReported = Boolean(qId && reportedIds.has(qId));
+
                 let borderColor = '#F59E0B';
                 if (!isUnattempted) {
                   borderColor = answer.isCorrect ? '#10B981' : '#EF4444';
@@ -438,15 +463,51 @@ const ViewScoreScreen = () => {
 
                 return (
                   <View
-                    key={answer.questionId?._id || index}
+                    key={qId || index}
                     style={[
                       styles.answerCard,
                       { borderLeftColor: borderColor },
                     ]}
                   >
-                    <Text style={styles.questionText}>
-                      Q{index + 1}. {questionText}
-                    </Text>
+                    <View style={styles.questionHeaderRow}>
+                      <Text style={[styles.questionText, styles.questionTextFlex]}>
+                        Q{index + 1}. {questionText}
+                      </Text>
+
+                      {Boolean(qId) && (
+                        <AnimatedPressable
+                          scaleTo={0.92}
+                          disabled={isReported}
+                          onPress={() => {
+                            if (!isReported) {
+                              setReportModalQuestion({
+                                id: qId,
+                                question: questionText,
+                              });
+                            }
+                          }}
+                          style={[
+                            styles.reportButton,
+                            isReported && styles.reportButtonReported,
+                          ]}
+                          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                        >
+                          <MaterialIcons
+                            name={isReported ? 'flag' : 'outlined-flag'}
+                            size={14}
+                            color={isReported ? '#d97706' : theme.textSecondary}
+                          />
+                          <Text
+                            style={[
+                              styles.reportButtonText,
+                              isReported && styles.reportButtonTextReported,
+                            ]}
+                          >
+                            {isReported ? 'Reported' : 'Report'}
+                          </Text>
+                        </AnimatedPressable>
+                      )}
+                    </View>
 
                     <View style={styles.answerLine}>
                       <Text style={styles.answerLabel}>Your Answer: </Text>
@@ -481,6 +542,21 @@ const ViewScoreScreen = () => {
           )}
         </View>
       </ScrollView>
+
+      <ReportQuestionSheet
+        visible={Boolean(reportModalQuestion)}
+        onClose={() => setReportModalQuestion(null)}
+        questionId={reportModalQuestion?.id}
+        questionText={reportModalQuestion?.question}
+        context={activeTest?.year ? 'pyq' : 'test'}
+        onReported={(reportedId) => {
+          setReportedIds((prev) => {
+            const next = new Set(prev);
+            next.add(String(reportedId));
+            return next;
+          });
+        }}
+      />
     </AnimatedScreen>
   </SafeAreaView>
   );
@@ -825,6 +901,41 @@ const createStyles = (theme) =>
       borderColor: theme.border,
       borderLeftWidth: 4,
       backgroundColor: theme.card,
+    },
+    questionHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: 8,
+      marginBottom: 8,
+    },
+    questionTextFlex: {
+      flex: 1,
+      marginBottom: 0,
+    },
+    reportButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 7,
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: theme.background,
+    },
+    reportButtonReported: {
+      borderColor: '#fcd34d',
+      backgroundColor: 'rgba(245, 158, 11, 0.12)',
+      opacity: 0.85,
+    },
+    reportButtonText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: theme.textSecondary,
+    },
+    reportButtonTextReported: {
+      color: '#d97706',
     },
     questionText: {
       marginBottom: 8,

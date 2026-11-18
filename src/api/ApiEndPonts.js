@@ -435,4 +435,16 @@ clearAllNotifications: {
   KEY: 'clearAllNotifications',
 },
 
+  // ================= QUESTION REPORT =================
+  createQuestionReport: {
+    END_POINT: 'user/question-report',
+    TYPE: 'POST',
+    KEY: 'createQuestionReport',
+  },
+  getMyQuestionReports: {
+    END_POINT: 'user/question-report/my',
+    TYPE: 'GET',
+    KEY: 'getMyQuestionReports',
+  },
+
 };

@@ -21,6 +21,7 @@ import { useTheme } from '../context/ThemeContext';
 import NEETLoader from '../components/NEETLoader';
 import AutoImage from '../components/AutoImage';
 import PYQLeaveModal from '../components/PYQLeaveModal';
+import ReportQuestionSheet from '../components/ReportQuestionSheet';
 import { markSolved, resetLocalProgress } from '../utils/pyqStorage';
 import {
   AnimatedScreen,
@@ -97,7 +98,11 @@ const PYQTestScreen = ({ route, navigation }) => {
   const [savedIds, setSavedIds] = useState(new Set());
   const [savingQuestionId, setSavingQuestionId] = useState(null);
 
-  // Fetch saved question IDs for the user (only once per mount)
+  // --- Report question states ---
+  const [reportedIds, setReportedIds] = useState(new Set());
+  const [reportModalQuestion, setReportModalQuestion] = useState(null);
+
+  // Fetch saved & reported question IDs for the user (only once per mount)
   useEffect(() => {
     if (savedIdsFetchedRef.current) return;
     savedIdsFetchedRef.current = true;
@@ -113,6 +118,27 @@ const PYQTestScreen = ({ route, navigation }) => {
         },
         onError: (err) => {
           console.log('Failed to fetch saved question IDs:', err);
+        },
+      }),
+    );
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getMyQuestionReports.KEY,
+        silent: true,
+        onSuccess: (res) => {
+          const payload = res?.data?.data || res?.data || {};
+          const activeIds = Array.isArray(payload.activeReportedQuestionIds)
+            ? payload.activeReportedQuestionIds
+            : Array.isArray(payload.reports)
+            ? payload.reports
+                .filter((r) => r.status === 'pending' || r.status === 'in_review')
+                .map((r) => String(r.questionId || r.question))
+            : [];
+          setReportedIds(new Set(activeIds.map(String)));
+        },
+        onError: (err) => {
+          console.log('Failed to fetch reported question IDs:', err);
         },
       }),
     );
@@ -387,6 +413,14 @@ const PYQTestScreen = ({ route, navigation }) => {
     currentQuestion &&
       savingQuestionId === (currentQuestion.id || currentQuestion._id),
   );
+  const currentQuestionId = currentQuestion
+    ? String(currentQuestion.id || currentQuestion._id)
+    : '';
+  const isCurrentReported = Boolean(
+    currentQuestionId && reportedIds.has(currentQuestionId),
+  );
+  const reportContext =
+    route?.params?.context === 'test' || type === 'test' ? 'test' : 'pyq';
 
   const handleSelection = (selectedOpt) => {
     if (userSelection) return;
@@ -786,47 +820,86 @@ const PYQTestScreen = ({ route, navigation }) => {
             ]}
           >
             <View style={styles.questionHeader}>
-              <View style={styles.questionHeaderLeft}>
-                <Text style={styles.questionNumber}>#{currentIndex + 1}</Text>
-                <Text style={styles.questionText}>{currentQuestion?.question}</Text>
-              </View>
+              <Text style={styles.questionNumber}>#{currentIndex + 1}</Text>
 
-              <AnimatedPressable
-                scaleTo={0.92}
-                onPress={() =>
-                  handleToggleSave(currentQuestion?.id || currentQuestion?._id)
-                }
-                disabled={isCurrentSaving}
-                style={[
-                  styles.saveButton,
-                  isCurrentSaved && styles.saveButtonActive,
-                ]}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                {isCurrentSaving ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
+              <View style={styles.questionHeaderActions}>
+                <AnimatedPressable
+                  scaleTo={0.92}
+                  disabled={isCurrentReported}
+                  onPress={() => {
+                    if (!isCurrentReported && currentQuestionId) {
+                      setReportModalQuestion({
+                        id: currentQuestionId,
+                        question: currentQuestion?.question || '',
+                      });
+                    }
+                  }}
+                  style={[
+                    styles.reportButton,
+                    isCurrentReported && styles.reportButtonReported,
+                  ]}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  <MaterialIcons
+                    name={isCurrentReported ? 'flag' : 'outlined-flag'}
+                    size={16}
+                    color={
+                      isCurrentReported
+                        ? '#d97706'
+                        : isDark
+                        ? '#94a3b8'
+                        : '#64748b'
+                    }
                   />
-                ) : (
-                  <>
-                    <MaterialIcons
-                      name={isCurrentSaved ? 'bookmark' : 'bookmark-border'}
-                      size={18}
+                  <Text
+                    style={[
+                      styles.reportButtonText,
+                      isCurrentReported && styles.reportButtonTextReported,
+                    ]}
+                  >
+                    {isCurrentReported ? 'Reported' : 'Report'}
+                  </Text>
+                </AnimatedPressable>
+
+                <AnimatedPressable
+                  scaleTo={0.92}
+                  onPress={() =>
+                    handleToggleSave(currentQuestion?.id || currentQuestion?._id)
+                  }
+                  disabled={isCurrentSaving}
+                  style={[
+                    styles.saveButton,
+                    isCurrentSaved && styles.saveButtonActive,
+                  ]}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  {isCurrentSaving ? (
+                    <ActivityIndicator
+                      size="small"
                       color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
                     />
-                    <Text
-                      style={[
-                        styles.saveButtonText,
-                        isCurrentSaved && styles.saveButtonTextActive,
-                      ]}
-                    >
-                      {isCurrentSaved ? 'Saved' : 'Save'}
-                    </Text>
-                  </>
-                )}
-              </AnimatedPressable>
+                  ) : (
+                    <>
+                      <MaterialIcons
+                        name={isCurrentSaved ? 'bookmark' : 'bookmark-border'}
+                        size={18}
+                        color={isCurrentSaved ? '#6366f1' : (isDark ? '#94a3b8' : '#64748b')}
+                      />
+                      <Text
+                        style={[
+                          styles.saveButtonText,
+                          isCurrentSaved && styles.saveButtonTextActive,
+                        ]}
+                      >
+                        {isCurrentSaved ? 'Saved' : 'Save'}
+                      </Text>
+                    </>
+                  )}
+                </AnimatedPressable>
+              </View>
             </View>
+
+            <Text style={styles.questionText}>{currentQuestion?.question}</Text>
 
             {Boolean(currentQuestion?.questionImage) && (
               <AutoImage uri={currentQuestion.questionImage} />
@@ -935,6 +1008,22 @@ const PYQTestScreen = ({ route, navigation }) => {
           onDiscardAndLeave={handleDiscardAndLeave}
           isSaving={isSavingLeave}
           isDiscarding={isDiscardingLeave}
+        />
+
+        {/* REPORT QUESTION BOTTOM SHEET */}
+        <ReportQuestionSheet
+          visible={Boolean(reportModalQuestion)}
+          onClose={() => setReportModalQuestion(null)}
+          questionId={reportModalQuestion?.id}
+          questionText={reportModalQuestion?.question}
+          context={reportContext}
+          onReported={(reportedId) => {
+            setReportedIds((prev) => {
+              const next = new Set(prev);
+              next.add(String(reportedId));
+              return next;
+            });
+          }}
         />
       </AnimatedScreen>
     </SafeAreaView>
@@ -1162,16 +1251,43 @@ const createStyles = (isDark) => StyleSheet.create({
 
   questionHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 22,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+
+  questionHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
 
-  questionHeaderLeft: {
-    flex: 1,
+  reportButton: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: isDark ? '#334155' : '#e2e8f0',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
+    gap: 4,
+  },
+
+  reportButtonReported: {
+    borderColor: isDark ? 'rgba(245, 158, 11, 0.4)' : '#fcd34d',
+    backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#fffbeb',
+    opacity: 0.85,
+  },
+
+  reportButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: isDark ? '#94a3b8' : '#64748b',
+  },
+
+  reportButtonTextReported: {
+    color: '#d97706',
   },
 
   saveButton: {
@@ -1205,16 +1321,15 @@ const createStyles = (isDark) => StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#6366f1',
-    marginRight: 10,
-    marginTop: 3,
   },
 
   questionText: {
-    flex: 1,
+    width: '100%',
     fontSize: 17,
     fontWeight: '600',
     lineHeight: 25,
     color: isDark ? '#f8fafc' : '#0f172a',
+    marginBottom: 22,
   },
 
   optionsContainer: {

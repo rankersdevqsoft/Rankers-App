@@ -21,6 +21,7 @@ import { useTheme } from '../context/ThemeContext';
 import NEETLoader from '../components/NEETLoader';
 import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
+import ReportQuestionSheet from '../components/ReportQuestionSheet';
 import { trackClick } from '../utils/trackClick';
 import {
   AnimatedScreen,
@@ -48,6 +49,8 @@ const SavedQuestionsScreen = ({ navigation }) => {
   const [revealedSolutions, setRevealedSolutions] = useState(new Set());
   const [removingId, setRemovingId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [reportedIds, setReportedIds] = useState(new Set());
+  const [reportModalQuestion, setReportModalQuestion] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const listRef = useRef(null);
 
@@ -86,7 +89,25 @@ const SavedQuestionsScreen = ({ navigation }) => {
 
   useEffect(() => {
     fetchSavedQuestions();
-  }, [fetchSavedQuestions]);
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getMyQuestionReports.KEY,
+        silent: true,
+        onSuccess: (res) => {
+          const payload = res?.data?.data || res?.data || {};
+          const activeIds = Array.isArray(payload.activeReportedQuestionIds)
+            ? payload.activeReportedQuestionIds
+            : Array.isArray(payload.reports)
+            ? payload.reports
+                .filter((r) => r.status === 'pending' || r.status === 'in_review')
+                .map((r) => String(r.questionId || r.question))
+            : [];
+          setReportedIds(new Set(activeIds.map(String)));
+        },
+        onError: () => {},
+      }),
+    );
+  }, [fetchSavedQuestions, dispatch]);
 
   const handleRefresh = () => {
     fetchSavedQuestions(true);
@@ -474,24 +495,63 @@ const SavedQuestionsScreen = ({ navigation }) => {
             )}
           </View>
 
-          {/* Remove Bookmark Button */}
-          <AnimatedPressable
-            style={styles.removeButton}
-            scaleTo={0.9}
-            disabled={isRemoving}
-            onPress={() => confirmRemove(qId)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            {isRemoving ? (
-              <ActivityIndicator size="small" color={theme.danger} />
-            ) : (
-              <MaterialIcons
-                name="delete-outline"
-                size={20}
-                color={theme.danger}
-              />
-            )}
-          </AnimatedPressable>
+          {/* Card Actions: Report + Remove */}
+          <View style={styles.cardHeaderActions}>
+            {(() => {
+              const isReported = reportedIds.has(String(qId));
+              return (
+                <AnimatedPressable
+                  style={[
+                    styles.reportButton,
+                    isReported && styles.reportButtonReported,
+                  ]}
+                  scaleTo={0.92}
+                  disabled={isReported}
+                  onPress={() => {
+                    if (!isReported && qId) {
+                      setReportModalQuestion({
+                        id: String(qId),
+                        question: item.question || '',
+                      });
+                    }
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  <MaterialIcons
+                    name={isReported ? 'flag' : 'outlined-flag'}
+                    size={15}
+                    color={isReported ? '#d97706' : theme.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.reportButtonText,
+                      isReported && styles.reportButtonTextReported,
+                    ]}
+                  >
+                    {isReported ? 'Reported' : 'Report'}
+                  </Text>
+                </AnimatedPressable>
+              );
+            })()}
+
+            <AnimatedPressable
+              style={styles.removeButton}
+              scaleTo={0.9}
+              disabled={isRemoving}
+              onPress={() => confirmRemove(qId)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {isRemoving ? (
+                <ActivityIndicator size="small" color={theme.danger} />
+              ) : (
+                <MaterialIcons
+                  name="delete-outline"
+                  size={20}
+                  color={theme.danger}
+                />
+              )}
+            </AnimatedPressable>
+          </View>
         </View>
 
         {/* Question Text */}
@@ -706,6 +766,22 @@ const SavedQuestionsScreen = ({ navigation }) => {
           }}
           onCancel={() => {
             if (!removingId) setConfirmDeleteId(null);
+          }}
+        />
+
+        {/* REPORT QUESTION BOTTOM SHEET */}
+        <ReportQuestionSheet
+          visible={Boolean(reportModalQuestion)}
+          onClose={() => setReportModalQuestion(null)}
+          questionId={reportModalQuestion?.id}
+          questionText={reportModalQuestion?.question}
+          context="pyq"
+          onReported={(reportedId) => {
+            setReportedIds((prev) => {
+              const next = new Set(prev);
+              next.add(String(reportedId));
+              return next;
+            });
           }}
         />
       </AnimatedScreen>
@@ -956,6 +1032,36 @@ const createStyles = (theme, isDark) =>
       fontWeight: '500',
       color: theme.textSecondary,
     },
+    cardHeaderActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginLeft: 8,
+    },
+    reportButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      height: 32,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
+    },
+    reportButtonReported: {
+      borderColor: isDark ? 'rgba(245, 158, 11, 0.4)' : '#fcd34d',
+      backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#fffbeb',
+      opacity: 0.85,
+    },
+    reportButtonText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: theme.textSecondary,
+    },
+    reportButtonTextReported: {
+      color: '#d97706',
+    },
     removeButton: {
       width: 32,
       height: 32,
@@ -965,7 +1071,6 @@ const createStyles = (theme, isDark) =>
         : 'rgba(239, 68, 68, 0.08)',
       alignItems: 'center',
       justifyContent: 'center',
-      marginLeft: 8,
     },
     questionText: {
       fontSize: 15,
