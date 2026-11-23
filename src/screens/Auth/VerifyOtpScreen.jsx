@@ -125,6 +125,9 @@ const VerifyOtpScreen = ({ route, navigation }) => {
               ]);
 
               const storagePromises = [AsyncStorage.setItem('accessToken', token)];
+              if (email) {
+                storagePromises.push(AsyncStorage.setItem('userEmail', email));
+              }
               if (refreshToken) {
                 storagePromises.push(AsyncStorage.setItem('refreshToken', refreshToken));
               }

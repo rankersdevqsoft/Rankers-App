@@ -19,6 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../components/GlobalToast';
 
@@ -51,13 +52,15 @@ const ProfileScreen = ({ navigation }) => {
   const userGetMeResponse = useSelector(
     (state) => state.apiReducer.userGetMe?.response,
   );
-  const userData = userGetMeResponse?.data || {};
+  const authUser = useSelector((state) => state.apiReducer.user);
+  const userData = userGetMeResponse?.data || authUser || {};
 
   // ===================================================
   // PROFILE
   // ===================================================
 
   const [profile, setProfile] = useState({});
+  const [storedEmail, setStoredEmail] = useState('');
 
   const [isEditing, setIsEditing] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false); // --- ADDED UPDATING STATE FOR LOADER ---
@@ -70,7 +73,7 @@ const ProfileScreen = ({ navigation }) => {
   const [selectedImageFile, setSelectedImageFile] = useState(null);
 
   // ===================================================
-  // FETCH PROFILE ON MOUNT
+  // FETCH PROFILE ON MOUNT & LOAD STORED EMAIL
   // ===================================================
   
   const getProfile = () => {
@@ -83,6 +86,30 @@ const ProfileScreen = ({ navigation }) => {
 
   useEffect(() => {
     getProfile();
+
+    const fetchStoredEmail = async () => {
+      try {
+        const directEmail = await AsyncStorage.getItem('userEmail');
+        if (directEmail) {
+          setStoredEmail(directEmail);
+          return;
+        }
+        const rawUserData = await AsyncStorage.getItem('userData');
+        if (rawUserData) {
+          const parsed = JSON.parse(rawUserData);
+          const foundEmail =
+            parsed?.email ||
+            parsed?.user?.email ||
+            parsed?.data?.email;
+          if (foundEmail) {
+            setStoredEmail(foundEmail);
+          }
+        }
+      } catch (err) {
+        console.log('Error reading stored email:', err);
+      }
+    };
+    fetchStoredEmail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -91,7 +118,7 @@ const ProfileScreen = ({ navigation }) => {
   // ===================================================
 
   useEffect(() => {
-    if (Object.keys(userData).length > 0) {
+    if (Object.keys(userData).length > 0 || storedEmail) {
       // Stream Extraction (matching web logic)
       let formattedStream = 'Not Provided';
       if (Array.isArray(userData?.stream) && userData.stream[0]) {
@@ -110,8 +137,20 @@ const ProfileScreen = ({ navigation }) => {
         }
       }
 
+      const userEmail =
+        userData?.email ||
+        userData?.user?.email ||
+        userData?.data?.email ||
+        storedEmail ||
+        '';
+
+      if (userEmail && !storedEmail) {
+        AsyncStorage.setItem('userEmail', userEmail).catch(() => {});
+      }
+
       const fetchedProfile = {
         name: userData?.name || 'User',
+        email: userEmail,
         dob: formattedDob,
         stream: formattedStream,
         image: userData?.profileImage || 'https://i.pravatar.cc/300?img=12',
@@ -124,7 +163,7 @@ const ProfileScreen = ({ navigation }) => {
         setFormData(fetchedProfile);
       }
     }
-  }, [userData, isEditing]);
+  }, [userData, storedEmail, isEditing]);
 
   // ===================================================
   // CHANGE FIELD
@@ -384,6 +423,7 @@ const ProfileScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView
+      edges={['top', 'left', 'right']}
       style={[
         styles.container,
         {
@@ -392,145 +432,200 @@ const ProfileScreen = ({ navigation }) => {
       ]}
     >
       <AnimatedScreen>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
+        {/* =============================================
+            FIXED HEADER
+        ============================================= */}
+        <View
+          style={[
+            styles.header,
+            {
+              borderBottomColor: theme.border,
+              backgroundColor: theme.background,
+            },
+          ]}
         >
-          {/* =============================================
-              HEADER
-          ============================================= */}
-
-          <View style={styles.header}>
+          <View style={styles.headerLeft}>
             <AnimatedPressable
               scaleTo={0.92}
               onPress={handleBackPress}
               style={[
                 styles.backButton,
                 {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <MaterialIcons name="arrow-back" size={20} color={theme.text} />
+            </AnimatedPressable>
+
+            <Text
+              style={[
+                styles.headerTitle,
+                {
+                  color: theme.text,
+                },
+              ]}
+            >
+              My Profile
+            </Text>
+          </View>
+
+          {!isEditing ? (
+            <AnimatedPressable
+              scaleTo={0.92}
+              onPress={handleEdit}
+              style={[
+                styles.editButton,
+                {
                   backgroundColor: theme.primaryLight,
                 },
               ]}
             >
-              <MaterialIcons name="arrow-back" size={19} color={theme.primary} />
-            </AnimatedPressable>
-
-            <View style={styles.headerContent}>
+              <MaterialIcons name="edit" size={14} color={theme.primary} />
               <Text
                 style={[
-                  styles.headerTitle,
+                  styles.editButtonText,
+                  {
+                    color: theme.primary,
+                  },
+                ]}
+              >
+                Edit
+              </Text>
+            </AnimatedPressable>
+          ) : (
+            <AnimatedPressable
+              scaleTo={0.92}
+              onPress={confirmCancelEdit}
+              style={[
+                styles.cancelHeaderButton,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(239,68,68,0.1)'
+                    : '#fef2f2',
+                  borderColor: isDark
+                    ? 'rgba(239,68,68,0.3)'
+                    : '#fecaca',
+                },
+              ]}
+            >
+              <MaterialIcons name="close" size={14} color={theme.danger} />
+              <Text
+                style={[
+                  styles.cancelHeaderText,
+                  {
+                    color: theme.danger,
+                  },
+                ]}
+              >
+                Cancel
+              </Text>
+            </AnimatedPressable>
+          )}
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
+          {/* =============================================
+              COMPACT PROFILE CARD
+          ============================================= */}
+          <View
+            style={[
+              styles.profileCard,
+              {
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <View style={styles.imageWrapper}>
+              <Image
+                source={{
+                  uri: formData.image,
+                }}
+                style={[
+                  styles.profileImage,
+                  {
+                    borderColor: theme.primaryLight,
+                  },
+                ]}
+              />
+
+              {isEditing && (
+                <AnimatedPressable
+                  scaleTo={0.9}
+                  onPress={handleImagePick}
+                  style={[
+                    styles.cameraButton,
+                    {
+                      backgroundColor: theme.primary,
+                      borderColor: theme.card,
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="camera-alt" size={13} color="#fff" />
+                </AnimatedPressable>
+              )}
+            </View>
+
+            <View style={styles.profileDetails}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.profileName,
                   {
                     color: theme.text,
                   },
                 ]}
               >
-                My Profile
+                {formData.name || 'Your Name'}
               </Text>
 
-              <Text
-                style={[
-                  styles.headerSubtitle,
-                  {
-                    color: theme.textSecondary,
-                  },
-                ]}
-              >
-                Manage your personal information
-              </Text>
-            </View>
-
-            {!isEditing && (
-              <AnimatedPressable
-                scaleTo={0.92}
-                onPress={handleEdit}
-                style={[
-                  styles.editButton,
-                  {
-                    backgroundColor: theme.primaryLight,
-                  },
-                ]}
-              >
-                <MaterialIcons name="edit" size={15} color={theme.primary} />
-
+              {!!formData.email && (
                 <Text
+                  numberOfLines={1}
                   style={[
-                    styles.editButtonText,
+                    styles.profileEmail,
+                    {
+                      color: theme.textSecondary,
+                    },
+                  ]}
+                >
+                  {formData.email}
+                </Text>
+              )}
+
+              <View
+                style={[
+                  styles.streamBadge,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(14, 165, 233, 0.15)'
+                      : 'rgba(14, 165, 233, 0.10)',
+                    borderColor: isDark
+                      ? 'rgba(14, 165, 233, 0.35)'
+                      : 'rgba(14, 165, 233, 0.25)',
+                  },
+                ]}
+              >
+                <MaterialIcons name="school" size={13} color={theme.primary} />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.streamBadgeText,
                     {
                       color: theme.primary,
                     },
                   ]}
                 >
-                  Edit
+                  {formData.stream || 'Your Stream'}
                 </Text>
-              </AnimatedPressable>
-            )}
+              </View>
+            </View>
           </View>
-
-        {/* =============================================
-            PROFILE CARD
-        ============================================= */}
-
-        <View
-          style={[
-            styles.profileCard,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}
-        >
-          <View style={styles.imageWrapper}>
-            <Image
-              source={{
-                uri: formData.image,
-              }}
-              style={[
-                styles.profileImage,
-                {
-                  borderColor: theme.primaryLight,
-                },
-              ]}
-            />
-
-            {/* --- ADDED onPress HERE --- */}
-            {isEditing && (
-              <AnimatedPressable
-                scaleTo={0.9}
-                onPress={handleImagePick}
-                style={[
-                  styles.cameraButton,
-                  {
-                    backgroundColor: theme.primary,
-                    borderColor: theme.card,
-                  },
-                ]}
-              >
-                <MaterialIcons name="camera-alt" size={18} color="#fff" />
-              </AnimatedPressable>
-            )}
-          </View>
-
-          <Text
-            style={[
-              styles.profileName,
-              {
-                color: theme.text,
-              },
-            ]}
-          >
-            {formData.name || 'Your Name'}
-          </Text>
-
-          <Text
-            style={[
-              styles.profileStream,
-              {
-                color: theme.primary,
-              },
-            ]}
-          >
-            {formData.stream || 'Your Stream'}
-          </Text>
-        </View>
 
         {/* =============================================
             PERSONAL INFORMATION
@@ -599,6 +694,70 @@ const ProfileScreen = ({ navigation }) => {
                     color: theme.text,
                   },
                 ]}
+              />
+            </View>
+          </View>
+
+          {/* ===========================================
+              EMAIL ADDRESS
+          =========================================== */}
+
+          <View style={styles.inputGroup}>
+            <View style={styles.labelRow}>
+              <Text
+                style={[
+                  styles.label,
+                  {
+                    color: theme.textSecondary,
+                  },
+                ]}
+              >
+                Email Address
+              </Text>
+
+              {isEditing && (
+                <View style={styles.verifiedBadge}>
+                  <MaterialIcons name="lock" size={12} color={theme.textMuted} />
+                  <Text style={[styles.lockedText, { color: theme.textMuted }]}>
+                    Registered (Read Only)
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View
+              style={[
+                styles.inputWrapper,
+                styles.readOnlyWrapper,
+                {
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <MaterialIcons
+                name="email"
+                size={20}
+                color={theme.textSecondary}
+              />
+
+              <TextInput
+                value={formData.email || ''}
+                editable={false}
+                placeholder="No registered email found"
+                placeholderTextColor={theme.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    color: isEditing ? theme.textSecondary : theme.text,
+                  },
+                ]}
+              />
+
+              <MaterialIcons
+                name={isEditing ? 'lock-outline' : 'verified'}
+                size={18}
+                color={isEditing ? theme.textMuted : theme.primary}
               />
             </View>
           </View>
@@ -1034,8 +1193,9 @@ const styles = StyleSheet.create({
   },
 
   content: {
-    padding: 20,
-    paddingBottom: 40,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 30,
   },
 
   // =================================================
@@ -1043,51 +1203,63 @@ const styles = StyleSheet.create({
   // =================================================
 
   header: {
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
-    minHeight: 42,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
 
   backButton: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 10,
+    borderWidth: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 9,
-  },
-
-  headerContent: {
-    flex: 1,
     justifyContent: 'center',
   },
 
   headerTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
-    lineHeight: 24,
-  },
-
-  headerSubtitle: {
-    marginTop: 1,
-    fontSize: 10.5,
-    lineHeight: 14,
+    letterSpacing: -0.2,
   },
 
   editButton: {
-    height: 34,
+    height: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    gap: 4,
+  },
+
+  editButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  cancelHeaderButton: {
+    height: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 10,
-    borderRadius: 9,
-    marginLeft: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 4,
   },
 
-  editButtonText: {
-    marginLeft: 4,
-    fontSize: 11,
+  cancelHeaderText: {
+    fontSize: 12,
     fontWeight: '700',
   },
 
@@ -1096,57 +1268,76 @@ const styles = StyleSheet.create({
   // =================================================
 
   profileCard: {
-    borderRadius: 20,
-    paddingVertical: 25,
+    borderRadius: 14,
+    padding: 12,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 22,
+    marginBottom: 12,
     borderWidth: 1,
 
     shadowColor: '#000',
-
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-
-    shadowOpacity: 0.06,
-    shadowRadius: 7,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
 
   imageWrapper: {
     position: 'relative',
-    marginBottom: 12,
+    marginRight: 12,
   },
 
   profileImage: {
-    width: 105,
-    height: 105,
-    borderRadius: 53,
-    borderWidth: 4,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2.5,
   },
 
   cameraButton: {
     position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    right: -2,
+    bottom: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3,
+    borderWidth: 2,
+  },
+
+  profileDetails: {
+    flex: 1,
+    justifyContent: 'center',
   },
 
   profileName: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '800',
+    letterSpacing: -0.2,
   },
 
-  profileStream: {
-    marginTop: 4,
-    fontSize: 13,
-    fontWeight: '600',
+  profileEmail: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+
+  streamBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    marginTop: 5,
+  },
+
+  streamBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 
   // =================================================
@@ -1154,29 +1345,26 @@ const styles = StyleSheet.create({
   // =================================================
 
   section: {
-    borderRadius: 18,
-    padding: 18,
-    marginBottom: 18,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
     borderWidth: 1,
 
     shadowColor: '#000',
-
     shadowOffset: {
       width: 0,
-      height: 2,
+      height: 1,
     },
-
-    shadowOpacity: 0.04,
-
-    shadowRadius: 5,
-
-    elevation: 2,
+    shadowOpacity: 0.03,
+    shadowRadius: 3,
+    elevation: 1,
   },
 
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 14,
     fontWeight: '800',
-    marginBottom: 18,
+    marginBottom: 12,
+    letterSpacing: -0.1,
   },
 
   // =================================================
@@ -1184,36 +1372,58 @@ const styles = StyleSheet.create({
   // =================================================
 
   inputGroup: {
-    marginBottom: 17,
+    marginBottom: 11,
   },
 
   label: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    marginBottom: 7,
+    marginBottom: 5,
+  },
+
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 5,
+  },
+
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+
+  lockedText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  readOnlyWrapper: {
+    opacity: 0.9,
   },
 
   inputWrapper: {
-    minHeight: 50,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 13,
+    borderRadius: 10,
+    paddingHorizontal: 11,
   },
 
   input: {
     flex: 1,
-    height: 48,
-    fontSize: 14,
+    height: 42,
+    fontSize: 13.5,
     paddingVertical: 0,
-    marginLeft: 10,
+    marginLeft: 8,
   },
 
   dateText: {
     flex: 1,
-    marginLeft: 10,
-    fontSize: 14,
+    marginLeft: 8,
+    fontSize: 13.5,
     fontWeight: '500',
   },
 
@@ -1224,34 +1434,34 @@ const styles = StyleSheet.create({
   buttonRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 18,
+    marginBottom: 14,
   },
 
   cancelButton: {
     flex: 1,
-    minHeight: 50,
-    borderRadius: 12,
+    minHeight: 44,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   cancelButtonText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
   },
 
   saveButton: {
     flex: 1.5,
-    minHeight: 50,
-    borderRadius: 12,
+    minHeight: 44,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 3,
+    elevation: 2,
   },
 
   saveButtonText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     color: '#fff',
   },
@@ -1263,17 +1473,18 @@ const styles = StyleSheet.create({
   infoCard: {
     flexDirection: 'row',
     borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 12,
+    padding: 10,
+    alignItems: 'center',
   },
 
   infoIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
+    marginRight: 9,
   },
 
   infoContent: {
@@ -1281,14 +1492,14 @@ const styles = StyleSheet.create({
   },
 
   infoTitle: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
-    marginBottom: 3,
+    marginBottom: 2,
   },
 
   infoText: {
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 11,
+    lineHeight: 15,
   },
 
   // =====================================================

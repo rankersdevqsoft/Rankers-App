@@ -22,6 +22,7 @@ import {API_END_POINTS} from '../../api/ApiEndPonts';
 import {useToast} from '../../components/GlobalToast';
 import { useTheme } from '../../context/ThemeContext';
 import { AnimatedPressable, SlideInView } from '../../animations';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const LoginScreen = () => {
   const navigation = useNavigation();
@@ -124,6 +125,8 @@ const LoginScreen = () => {
 
         onSuccess: res => {
           console.log('OTP Sent:', res);
+
+          AsyncStorage.setItem('userEmail', trimmedEmail).catch(() => {});
 
           toast.success(
             'OTP has been sent to your email. Get ready to learn!',
