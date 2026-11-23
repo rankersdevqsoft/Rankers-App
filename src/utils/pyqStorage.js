@@ -48,10 +48,50 @@ export const markSolved = async (mode, item, questionId) => {
  */
 export const resetLocalProgress = async (mode, item) => {
   try {
-    await AsyncStorage.removeItem(getStorageKey(mode, item));
-    await AsyncStorage.removeItem(`pyq_answers_${mode}_${item}`);
-    await AsyncStorage.removeItem(`pyq_index_${mode}_${item}`);
+    const itemStr = String(item).trim();
+    await AsyncStorage.removeItem(getStorageKey(mode, itemStr));
+    await AsyncStorage.removeItem(`pyq_answers_${mode}_${itemStr}`);
+    await AsyncStorage.removeItem(`pyq_index_${mode}_${itemStr}`);
   } catch (e) {
     console.error('Failed to reset local progress:', e);
+  }
+};
+
+/**
+ * Save draft answers and current index to local storage (offline guarantee)
+ */
+export const saveLocalDraft = async (mode, item, answers, currentIndex) => {
+  try {
+    const itemStr = String(item).trim();
+    if (answers && typeof answers === 'object') {
+      await AsyncStorage.setItem(
+        `pyq_answers_${mode}_${itemStr}`,
+        JSON.stringify(answers),
+      );
+    }
+    if (typeof currentIndex === 'number') {
+      await AsyncStorage.setItem(
+        `pyq_index_${mode}_${itemStr}`,
+        String(currentIndex),
+      );
+    }
+  } catch (e) {
+    console.error('Failed to save local draft:', e);
+  }
+};
+
+/**
+ * Get draft answers and current index from local storage
+ */
+export const getLocalDraft = async (mode, item) => {
+  try {
+    const itemStr = String(item).trim();
+    const rawAnswers = await AsyncStorage.getItem(`pyq_answers_${mode}_${itemStr}`);
+    const rawIndex = await AsyncStorage.getItem(`pyq_index_${mode}_${itemStr}`);
+    const answers = rawAnswers ? JSON.parse(rawAnswers) : null;
+    const currentIndex = rawIndex != null ? Number(rawIndex) : null;
+    return { answers, currentIndex };
+  } catch (e) {
+    return { answers: null, currentIndex: null };
   }
 };

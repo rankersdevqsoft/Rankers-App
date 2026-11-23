@@ -29,7 +29,6 @@ import { launchImageLibrary } from 'react-native-image-picker';
 import { useDispatch, useSelector } from 'react-redux';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import { httpRequest } from '../redux/Action';
-import NEETLoader from '../components/NEETLoader';
 import {
   AnimatedScreen,
   SlideInView,

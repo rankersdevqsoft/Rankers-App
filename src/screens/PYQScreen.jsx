@@ -447,8 +447,7 @@ const PYQScreen = () => {
         {/* MAIN CONTENT AREA */}
         {loading ? (
           <FadeInView style={styles.centerFill}>
-            <NEETLoader />
-            <Text style={styles.loadingText}>Syncing Medical PYQ Index...</Text>
+            <NEETLoader loadingText="Syncing Medical PYQ Index..." />
           </FadeInView>
         ) : hasError ? (
           <FadeInView style={styles.emptyContainer}>
@@ -667,7 +666,7 @@ const createStyles = (isDark) =>
 
     listContent: {
       paddingHorizontal: 16,
-      paddingBottom: 30,
+      paddingBottom: 100,
     },
 
     centerFill: {

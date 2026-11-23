@@ -206,14 +206,18 @@ const ViewScoreScreen = () => {
             }
             ListHeaderComponent={() => (
               <View style={styles.pageHeader}>
-                <AnimatedPressable
-                  scaleTo={0.92}
-                  onPress={() => navigation.goBack()}
-                  style={styles.pageBackButton}
-                >
-                  <MaterialIcons name="arrow-back" size={20} color={theme.text} />
-                </AnimatedPressable>
-                <Text style={styles.pageTitle}>My Test Attempt History</Text>
+                <View style={styles.headerRow}>
+                  <AnimatedPressable
+                    scaleTo={0.92}
+                    onPress={() => navigation.goBack()}
+                    style={styles.pageBackButton}
+                  >
+                    <MaterialIcons name="arrow-back" size={20} color={theme.text} />
+                  </AnimatedPressable>
+                  <Text style={styles.pageTitle} numberOfLines={1}>
+                    My Test Attempt History
+                  </Text>
+                </View>
                 <Text style={styles.pageSubtitle}>
                   Select any test to view detailed score breakdown and question review.
                 </Text>
@@ -279,10 +283,7 @@ const ViewScoreScreen = () => {
             if (listLoading) {
               return (
                 <View style={styles.centerCard}>
-                  <NEETLoader/>
-                  <Text style={[styles.emptyText, { marginTop: 10 }]}>
-                    Loading your test history...
-                  </Text>
+                  <NEETLoader inline loadingText="Loading your test history..." />
                 </View>
               );
             }
@@ -335,7 +336,7 @@ const ViewScoreScreen = () => {
           <AnimatedPressable
             scaleTo={0.92}
             onPress={handleBackToList}
-            style={styles.pageBackButton}
+            style={styles.detailBackButton}
           >
             <MaterialIcons name="arrow-back" size={20} color={theme.text} />
           </AnimatedPressable>
@@ -432,10 +433,7 @@ const ViewScoreScreen = () => {
 
           {detailLoading && (
             <View style={styles.loadingDetails}>
-              <NEETLoader />
-              <Text style={[styles.loadingText, { marginTop: 10 }]}>
-                Loading detailed answers...
-              </Text>
+              <NEETLoader inline loadingText="Loading detailed answers..." />
             </View>
           )}
 
@@ -578,18 +576,25 @@ const createStyles = (theme) =>
       paddingBottom: 30,
     },
     pageHeader: {
-      marginBottom: 24,
+      marginBottom: 20,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 6,
     },
     pageTitle: {
       margin: 0,
-      fontSize: 26,
+      fontSize: 22,
       fontWeight: '700',
       color: theme.text,
+      flex: 1,
+      letterSpacing: -0.3,
     },
     pageSubtitle: {
-      marginTop: 5,
-      fontSize: 14,
-      lineHeight: 21,
+      fontSize: 13.5,
+      lineHeight: 20,
       color: theme.textSecondary,
     },
     testCard: {
@@ -971,6 +976,16 @@ const createStyles = (theme) =>
       color: theme.textSecondary,
     },
     pageBackButton: {
+      width: 38,
+      height: 38,
+      borderRadius: 11,
+      backgroundColor: theme.card,
+      borderWidth: 1,
+      borderColor: theme.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    detailBackButton: {
       width: 38,
       height: 38,
       borderRadius: 11,

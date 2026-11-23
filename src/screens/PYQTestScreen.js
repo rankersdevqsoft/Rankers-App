@@ -22,7 +22,7 @@ import NEETLoader from '../components/NEETLoader';
 import AutoImage from '../components/AutoImage';
 import PYQLeaveModal from '../components/PYQLeaveModal';
 import ReportQuestionSheet from '../components/ReportQuestionSheet';
-import { markSolved, resetLocalProgress } from '../utils/pyqStorage';
+import { markSolved, resetLocalProgress, saveLocalDraft, getLocalDraft } from '../utils/pyqStorage';
 import {
   AnimatedScreen,
   SlideInView,
@@ -93,6 +93,7 @@ const PYQTestScreen = ({ route, navigation }) => {
   const savedIdsFetchedRef = useRef(false);
   const testKey = `${type}:${value}`;
   const hasInitializedRef = useRef(null);
+  const isExitingRef = useRef(false);
 
   // --- Saved question states ---
   const [savedIds, setSavedIds] = useState(new Set());
@@ -186,16 +187,30 @@ const PYQTestScreen = ({ route, navigation }) => {
     );
   };
 
-  // --- Back / Leave Confirmation Logic (Web Parity) ---
+  // --- Back / Leave Confirmation Logic (Web Parity & Gestures) ---
   const handleBackPress = useCallback(() => {
     const attempted = Object.keys(answers).length;
     if (attempted > 0 && !showResult) {
       setShowLeaveModal(true);
       return true;
     }
+    isExitingRef.current = true;
     navigation.goBack();
     return true;
   }, [answers, showResult, navigation]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+      const attempted = Object.keys(answers).length;
+      if (attempted === 0 || showResult || isExitingRef.current) {
+        return;
+      }
+      e.preventDefault();
+      setShowLeaveModal(true);
+    });
+
+    return unsubscribe;
+  }, [navigation, answers, showResult]);
 
   useEffect(() => {
     const onHardwareBack = () => {
@@ -220,6 +235,7 @@ const PYQTestScreen = ({ route, navigation }) => {
 
   const handleSaveAndLeave = () => {
     setIsSavingLeave(true);
+    saveLocalDraft(type, value, answers, currentIndex);
     dispatch(
       httpRequest({
         key: API_END_POINTS.savePyqProgress.KEY,
@@ -234,11 +250,13 @@ const PYQTestScreen = ({ route, navigation }) => {
         onSuccess: () => {
           setIsSavingLeave(false);
           setShowLeaveModal(false);
+          isExitingRef.current = true;
           navigation.goBack();
         },
         onError: () => {
           setIsSavingLeave(false);
           setShowLeaveModal(false);
+          isExitingRef.current = true;
           navigation.goBack();
         },
       }),
@@ -256,11 +274,13 @@ const PYQTestScreen = ({ route, navigation }) => {
         onSuccess: () => {
           setIsDiscardingLeave(false);
           setShowLeaveModal(false);
+          isExitingRef.current = true;
           navigation.goBack();
         },
         onError: () => {
           setIsDiscardingLeave(false);
           setShowLeaveModal(false);
+          isExitingRef.current = true;
           navigation.goBack();
         },
       }),
@@ -351,12 +371,44 @@ const PYQTestScreen = ({ route, navigation }) => {
 
           setQuestions(dynamicQuestions);
 
-          // 🔄 Fetch Saved Draft Progress from DB (Web Parity)
+          // 🔄 Fetch Saved Draft Progress from DB (Web Parity) or Local Fallback
+          const applyProgress = (candidateProgress) => {
+            if (
+              candidateProgress &&
+              candidateProgress.answers &&
+              typeof candidateProgress.answers === 'object' &&
+              Object.keys(candidateProgress.answers).length > 0
+            ) {
+              setAnswers(candidateProgress.answers);
+
+              // Continue par pehle se solved questions skip karke pehle unsolved question se resume ho
+              let resumeIdx = Number(candidateProgress.currentIndex) || 0;
+              if (candidateProgress.answers[resumeIdx] !== undefined) {
+                const firstUnsolved = dynamicQuestions.findIndex(
+                  (_, idx) => candidateProgress.answers[idx] === undefined
+                );
+                if (firstUnsolved !== -1) {
+                  resumeIdx = firstUnsolved;
+                }
+              }
+
+              const targetIdx = Math.min(
+                Math.max(0, resumeIdx),
+                Math.max(0, dynamicQuestions.length - 1)
+              );
+              setCurrentIndex(targetIdx);
+
+              if (candidateProgress.startTime) {
+                testStartTimeRef.current = candidateProgress.startTime;
+              }
+            }
+          };
+
           dispatch(
             httpRequest({
               key: API_END_POINTS.getPyqProgress.KEY,
               params: { year, topic },
-              onSuccess: (progRes) => {
+              onSuccess: async (progRes) => {
                 const dbProgress = progRes?.data;
                 if (
                   dbProgress &&
@@ -364,32 +416,16 @@ const PYQTestScreen = ({ route, navigation }) => {
                   typeof dbProgress.answers === 'object' &&
                   Object.keys(dbProgress.answers).length > 0
                 ) {
-                  setAnswers(dbProgress.answers);
-
-                  // Continue par pehle se solved questions skip karke pehle unsolved question se resume ho
-                  let resumeIdx = Number(dbProgress.currentIndex) || 0;
-                  if (dbProgress.answers[resumeIdx] !== undefined) {
-                    const firstUnsolved = dynamicQuestions.findIndex(
-                      (_, idx) => dbProgress.answers[idx] === undefined
-                    );
-                    if (firstUnsolved !== -1) {
-                      resumeIdx = firstUnsolved;
-                    }
-                  }
-
-                  const targetIdx = Math.min(
-                    Math.max(0, resumeIdx),
-                    Math.max(0, dynamicQuestions.length - 1)
-                  );
-                  setCurrentIndex(targetIdx);
-
-                  if (dbProgress.startTime) {
-                    testStartTimeRef.current = dbProgress.startTime;
-                  }
+                  applyProgress(dbProgress);
+                } else {
+                  const localDraft = await getLocalDraft(type, value);
+                  applyProgress(localDraft);
                 }
                 setLoading(false);
               },
-              onError: () => {
+              onError: async () => {
+                const localDraft = await getLocalDraft(type, value);
+                applyProgress(localDraft);
                 setLoading(false);
               },
             })
@@ -423,15 +459,16 @@ const PYQTestScreen = ({ route, navigation }) => {
     route?.params?.context === 'test' || type === 'test' ? 'test' : 'pyq';
 
   const handleSelection = (selectedOpt) => {
-    if (userSelection) return;
+    if (answers[currentIndex] != null) return;
     const nextAnswers = { ...answers, [currentIndex]: selectedOpt };
     setAnswers(nextAnswers);
 
-    // Save to local cache
+    // Save to local cache & offline draft
     const qId = currentQuestion?.id || currentQuestion?._id;
     if (qId) {
       markSolved(type, value, qId);
     }
+    saveLocalDraft(type, value, nextAnswers, currentIndex);
 
     // Auto-save to Backend MongoDB (Web Parity)
     dispatch(
@@ -456,6 +493,7 @@ const PYQTestScreen = ({ route, navigation }) => {
     if (currentIndex < questions.length - 1) {
       const nextIdx = currentIndex + 1;
       setCurrentIndex(nextIdx);
+      saveLocalDraft(type, value, answers, nextIdx);
       if (Object.keys(answers).length > 0) {
         dispatch(
           httpRequest({
@@ -478,6 +516,7 @@ const PYQTestScreen = ({ route, navigation }) => {
     if (currentIndex > 0) {
       const prevIdx = currentIndex - 1;
       setCurrentIndex(prevIdx);
+      saveLocalDraft(type, value, answers, prevIdx);
       if (Object.keys(answers).length > 0) {
         dispatch(
           httpRequest({
@@ -497,7 +536,9 @@ const PYQTestScreen = ({ route, navigation }) => {
   };
 
   const goToQuestion = (index) => {
+    if (index === currentIndex || index < 0 || index >= questions.length) return;
     setCurrentIndex(index);
+    saveLocalDraft(type, value, answers, index);
     if (Object.keys(answers).length > 0) {
       dispatch(
         httpRequest({
@@ -537,6 +578,8 @@ const PYQTestScreen = ({ route, navigation }) => {
   };
 
   const handleSubmitTest = () => {
+    if (isSubmitting) return;
+
     const answersPayload = questions.map((q, i) => ({
       questionId: q.id,
       selectedOption: answers[i] || null,
@@ -583,10 +626,7 @@ const PYQTestScreen = ({ route, navigation }) => {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.centerFill}>
-          <NEETLoader/>
-          <Text style={styles.loadingText}>
-            Filtering {displayTitle} Questions...
-          </Text>
+          <NEETLoader loadingText={`Filtering ${displayTitle} Questions...`} />
         </View>
       </SafeAreaView>
     );
@@ -690,10 +730,35 @@ const PYQTestScreen = ({ route, navigation }) => {
   if (questions.length === 0) {
     return (
       <SafeAreaView style={styles.container}>
+        <View style={styles.navbar}>
+          <AnimatedPressable
+            scaleTo={0.92}
+            style={styles.backButton}
+            onPress={() => {
+              isExitingRef.current = true;
+              navigation.goBack();
+            }}
+          >
+            <Text style={styles.backButtonText}>←</Text>
+          </AnimatedPressable>
+          <View style={styles.brandSection}>
+            <Text style={styles.brandTitle}>{displayTitle}</Text>
+          </View>
+        </View>
         <View style={styles.centerFill}>
           <Text style={styles.loadingText}>
             No questions found for {displayTitle}.
           </Text>
+          <AnimatedPressable
+            scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+            style={[styles.secondaryButton, { marginTop: 16 }]}
+            onPress={() => {
+              isExitingRef.current = true;
+              navigation.goBack();
+            }}
+          >
+            <Text style={styles.secondaryButtonText}>Back to Index</Text>
+          </AnimatedPressable>
         </View>
       </SafeAreaView>
     );

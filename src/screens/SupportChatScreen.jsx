@@ -22,6 +22,7 @@ import { useTheme } from '../context/ThemeContext';
 import { ADD_OPTIMISTIC_MESSAGE, CHAT_SEND_MESSAGE } from '../redux/ActionType';
 import { joinTicketRoom, leaveTicketRoom, getSocket } from '../socket/socketManager';
 import { useNavigation } from '@react-navigation/native';
+import NEETLoader from '../components/NEETLoader';
 import {
   AnimatedScreen,
   SlideInView,
@@ -476,10 +477,7 @@ const SupportChatScreen = () => {
           alignItems: 'center',
         }}
       >
-        <ActivityIndicator color={colors.primary} />
-        <Text style={{ marginTop: 8, color: colors.textSecondary }}>
-          Loading...
-        </Text>
+        <NEETLoader loadingText="Loading support tickets..." />
       </SafeAreaView>
     );
   }

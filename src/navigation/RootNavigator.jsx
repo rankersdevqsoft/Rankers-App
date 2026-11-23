@@ -124,7 +124,7 @@ const RootNavigator = () => {
           },
         ]}>
 
-       <NEETLoader />
+       <NEETLoader loadingText="Starting Rankers..." />
 
       </View>
 
@@ -201,6 +201,9 @@ const RootNavigator = () => {
         component={
           PYQTestScreen
         }
+        options={{
+          gestureEnabled: false,
+        }}
       />
 
 

@@ -23,6 +23,10 @@ const NEETLoader = ({
   visible = true,
   loadingText = 'Loading...',
   message, // backward-compatible prop name
+  subText = 'Please wait',
+  inline = false,
+  overlay = true,
+  style = undefined,
 }) => {
 
   const {
@@ -145,12 +149,13 @@ const NEETLoader = ({
     outputRange: [-40, 40],
   });
 
+  const isInline = inline || overlay === false;
 
   return (
 
     <View
-      pointerEvents="box-none"
-      style={styles.overlay}
+      pointerEvents={isInline ? 'auto' : 'box-none'}
+      style={[isInline ? styles.inlineContainer : styles.overlay, style]}
     >
 
       <Animated.View
@@ -208,16 +213,20 @@ const NEETLoader = ({
             LOADING TEXT
         ================================================= */}
 
-        <Text
-          numberOfLines={1}
-          style={[styles.loadingText, { color: text }]}
-        >
-          {displayText}
-        </Text>
+        {displayText ? (
+          <Text
+            numberOfLines={2}
+            style={[styles.loadingText, { color: text }]}
+          >
+            {displayText}
+          </Text>
+        ) : null}
 
-        <Text style={[styles.subText, { color: secondary }]}>
-          Please wait
-        </Text>
+        {subText ? (
+          <Text style={[styles.subText, { color: secondary }]}>
+            {subText}
+          </Text>
+        ) : null}
 
       </Animated.View>
 
@@ -245,10 +254,17 @@ const styles = StyleSheet.create({
     // -> stays fully transparent, no dim/backdrop ever.
   },
 
+  inlineContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
+
   card: {
-    width: 140,
+    minWidth: 140,
+    maxWidth: 240,
     paddingVertical: 16,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: 16,
     borderWidth: 1,
     alignItems: 'center',
@@ -306,6 +322,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     textAlign: 'center',
+    lineHeight: 16,
   },
 
   subText: {

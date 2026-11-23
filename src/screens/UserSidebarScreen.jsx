@@ -293,7 +293,13 @@ for (const key of keysToRemove) {
                   backgroundColor: isDark ? '#334155' : '#f1f5f9',
                 },
               ]}
-              onPress={() => navigation.goBack()}
+              onPress={() => {
+                if (navigation.canGoBack()) {
+                  navigation.goBack();
+                } else {
+                  navigation.navigate('Dashboard');
+                }
+              }}
             >
               <MaterialIcons name="close" size={20} color={theme.text} />
             </AnimatedPressable>
@@ -310,16 +316,7 @@ for (const key of keysToRemove) {
           />
         </View>
 
-        <Text
-          style={[
-            styles.sectionTitle,
-            {
-              color: theme.textSecondary,
-            },
-          ]}
-        >
-          MENU
-        </Text>
+       
 
         <ScrollView
           style={styles.navigation}
@@ -397,124 +394,129 @@ for (const key of keysToRemove) {
               </SlideInView>
             );
           })}
-        </ScrollView>
 
-        <View style={styles.footer}>
-          <View
-            style={[
-              styles.themeRow,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <View style={styles.themeLeft}>
-              <View
-                style={[
-                  styles.themeIconContainer,
-                  {
-                    backgroundColor: theme.primaryLight,
-                  },
-                ]}
-              >
-                <MaterialIcons
-                  name={isDark ? 'dark-mode' : 'light-mode'}
-                  size={20}
-                  color={theme.primary}
-                />
-              </View>
-
-              <View>
-                <MaterialIcons
-                  name={isDark ? 'dark-mode' : 'light-mode'}
-                  size={13}
-                  color={theme.primary}
-                />
-
-                <Text
+          <View style={styles.footer}>
+            <View
+              style={[
+                styles.themeRow,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <View style={styles.themeLeft}>
+                <View
                   style={[
-                    styles.themeSubtitle,
+                    styles.themeIconContainer,
                     {
-                      color: theme.textSecondary,
+                      backgroundColor: theme.primaryLight,
                     },
                   ]}
                 >
-                  {isDark
-                    ? 'Dark appearance enabled'
-                    : 'Light appearance enabled'}
-                </Text>
-              </View>
-            </View>
+                  <MaterialIcons
+                    name={isDark ? 'dark-mode' : 'light-mode'}
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
 
-            {/* TOGGLE */}
-            <AnimatedPressable
-              scaleTo={0.94}
-              onPress={toggleTheme}
-              style={[
-                styles.toggle,
-                {
-                  backgroundColor: isDark ? theme.primary : '#cbd5e1',
-                },
-              ]}
-            >
-              <Animated.View
-                style={[
-                  styles.toggleCircle,
-                  {
-                    transform: [
+                <View>
+                  <Text
+                    style={[
+                      styles.themeTitle,
                       {
-                        translateX: toggleAnim,
+                        color: theme.text,
                       },
-                    ],
+                    ]}
+                  >
+                    {isDark ? 'Dark Mode' : 'Light Mode'}
+                  </Text>
+
+                  <Text
+                    style={[
+                      styles.themeSubtitle,
+                      {
+                        color: theme.textSecondary,
+                      },
+                    ]}
+                  >
+                    {isDark
+                      ? 'Dark appearance enabled'
+                      : 'Light appearance enabled'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* TOGGLE */}
+              <AnimatedPressable
+                scaleTo={0.94}
+                onPress={toggleTheme}
+                style={[
+                  styles.toggle,
+                  {
+                    backgroundColor: isDark ? theme.primary : '#cbd5e1',
                   },
                 ]}
               >
-                <Text style={styles.toggleCircleIcon}>
-                  {isDark ? '🌙' : '☀️'}
-                </Text>
-              </Animated.View>
-            </AnimatedPressable>
-          </View>
-
-          <AnimatedPressable
-            scaleTo={0.97}
-            style={[
-              styles.signoutButton,
-              {
-                backgroundColor: isDark
-                  ? 'rgba(239,68,68,0.08)'
-                  : '#fff5f5',
-                borderColor: isDark
-                  ? 'rgba(239,68,68,0.25)'
-                  : '#fecaca',
-              },
-            ]}
-            onPress={() => {
-              trackClick('Sign Out');
-              setLogoutModal(true);
-            }}
-          >
-            <View style={styles.signoutIconBox}>
-              <MaterialIcons
-                name="logout"
-                size={21}
-                color={theme.danger}
-              />
+                <Animated.View
+                  style={[
+                    styles.toggleCircle,
+                    {
+                      transform: [
+                        {
+                          translateX: toggleAnim,
+                        },
+                      ],
+                    },
+                  ]}
+                >
+                  <Text style={styles.toggleCircleIcon}>
+                    {isDark ? '🌙' : '☀️'}
+                  </Text>
+                </Animated.View>
+              </AnimatedPressable>
             </View>
 
-            <Text
+            <AnimatedPressable
+              scaleTo={0.97}
               style={[
-                styles.signoutText,
+                styles.signoutButton,
                 {
-                  color: theme.danger,
+                  backgroundColor: isDark
+                    ? 'rgba(239,68,68,0.08)'
+                    : '#fff5f5',
+                  borderColor: isDark
+                    ? 'rgba(239,68,68,0.25)'
+                    : '#fecaca',
                 },
               ]}
+              onPress={() => {
+                trackClick('Sign Out');
+                setLogoutModal(true);
+              }}
             >
-              Sign Out
-            </Text>
-          </AnimatedPressable>
-        </View>
+              <View style={styles.signoutIconBox}>
+                <MaterialIcons
+                  name="logout"
+                  size={21}
+                  color={theme.danger}
+                />
+              </View>
+
+              <Text
+                style={[
+                  styles.signoutText,
+                  {
+                    color: theme.danger,
+                  },
+                ]}
+              >
+                Sign Out
+              </Text>
+            </AnimatedPressable>
+          </View>
+        </ScrollView>
 
         <Modal
           visible={modalRendered}
@@ -812,7 +814,7 @@ const styles = StyleSheet.create({
 
   navigationContent: {
     paddingTop: 2,
-    paddingBottom: 10,
+    paddingBottom: 120,
   },
 
   menuItem: {
@@ -861,8 +863,8 @@ const styles = StyleSheet.create({
   // =================================================
 
   footer: {
-    paddingTop: 8,
-    paddingBottom: 5,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
 
   // =================================================

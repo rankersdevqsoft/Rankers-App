@@ -707,7 +707,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
         <View style={styles.loaderContainer}>
-          <NEETLoader />
+          <NEETLoader loadingText="Loading saved questions..." />
         </View>
       </SafeAreaView>
     );
