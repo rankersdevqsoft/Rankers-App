@@ -256,6 +256,12 @@ export const API_END_POINTS = {
     KEY: 'submitPyqResult',
   },
 
+  submitPyqProgressAsResult: {
+    END_POINT: 'user/pyq/submit-progress',
+    TYPE: 'POST',
+    KEY: 'submitPyqProgressAsResult',
+  },
+
   getMyPyqResults: {
     END_POINT: 'user/pyq/my-results',
     TYPE: 'GET',

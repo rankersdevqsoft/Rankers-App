@@ -98,7 +98,7 @@ const PYQYearCard = ({
                 isStarted && !isCompleted && styles.solvedPillTextActive,
               ]}
             >
-              {safeSolved}/{safeTotal} solved
+              Solved: {safeSolved}/{safeTotal}
             </Text>
           </View>
 
@@ -129,7 +129,7 @@ const PYQYearCard = ({
             size={13}
             color={isDark ? '#94A3B8' : '#64748B'}
           />
-          <Text style={styles.statTotalText}>{safeTotal} Total</Text>
+          <Text style={styles.statTotalText}>Total: {safeTotal}</Text>
         </View>
 
         <Text style={styles.statSeparator}>•</Text>
@@ -137,7 +137,7 @@ const PYQYearCard = ({
         {/* Done */}
         <View style={styles.statItem}>
           <MaterialIcons name="check-circle" size={13} color="#10B981" />
-          <Text style={styles.statDoneText}>{safeSolved} Done</Text>
+          <Text style={styles.statDoneText}>Done: {safeSolved}</Text>
         </View>
 
         <Text style={styles.statSeparator}>•</Text>
@@ -145,7 +145,7 @@ const PYQYearCard = ({
         {/* Left */}
         <View style={styles.statItem}>
           <MaterialIcons name="hourglass-empty" size={13} color="#F59E0B" />
-          <Text style={styles.statLeftText}>{remaining} Left</Text>
+          <Text style={styles.statLeftText}>Left: {remaining}</Text>
         </View>
       </View>
 
@@ -307,7 +307,9 @@ const createStyles = (isDark) =>
 
     statsCapsule: {
       alignSelf: 'center',
+      maxWidth: '100%',
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
