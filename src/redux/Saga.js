@@ -233,7 +233,7 @@ function* httpRequestSaga(action) {
         );
       }
 
-      if (payload?.key === 'userVerifyOtp') {
+      if (payload?.key === 'userVerifyOtp' && result?.data?.accessToken) {
         yield call(
           AsyncStorage.setItem,
           'userData',

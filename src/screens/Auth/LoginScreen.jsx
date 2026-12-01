@@ -5,6 +5,7 @@ import {
   Easing,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -12,6 +13,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import {useNavigation} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
@@ -34,6 +37,7 @@ const LoginScreen = () => {
   const toast = useToast();
 
   const [email, setEmail] = useState('');
+  const [statusModal, setStatusModal] = useState(null); // { code, title, message }
 
   // Redux state
   const loginState = useSelector(
@@ -144,8 +148,31 @@ const LoginScreen = () => {
         onError: err => {
           console.log('OTP Error:', err);
 
+          const errData =
+            err?.errorDetails?.data ||
+            err?.response?.data ||
+            err?.data ||
+            {};
+          const errCode = errData?.code;
+
+          if (errCode === 'ACCOUNT_DELETED' || errCode === 'ACCOUNT_BLOCKED') {
+            setStatusModal({
+              code: errCode,
+              title:
+                errCode === 'ACCOUNT_DELETED'
+                  ? 'Account Deleted'
+                  : 'Account Blocked',
+              message:
+                errData?.message ||
+                (errCode === 'ACCOUNT_DELETED'
+                  ? 'Your account has been deleted. Please contact the admin to reactivate your account.'
+                  : 'Your account has been deactivated by admin. Please contact support.'),
+            });
+            return;
+          }
+
           const message =
-            err?.response?.data?.message ||
+            errData?.message ||
             err?.message ||
             'Failed to send OTP. Please try again.';
 
@@ -340,6 +367,55 @@ const LoginScreen = () => {
         </SlideInView>
 
       </KeyboardAvoidingView>
+
+      {/* ==============================
+          ACCOUNT DELETED / BLOCKED MODAL
+      ============================== */}
+      <Modal
+        visible={Boolean(statusModal)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setStatusModal(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalIconCircle}>
+              <MaterialIcons
+                name={
+                  statusModal?.code === 'ACCOUNT_DELETED'
+                    ? 'delete-forever'
+                    : 'block'
+                }
+                size={30}
+                color="#EF4444"
+              />
+            </View>
+
+            <Text style={styles.modalTitle}>
+              {statusModal?.title || 'Account Unavailable'}
+            </Text>
+
+            <Text style={styles.modalMessage}>{statusModal?.message}</Text>
+
+            <View style={styles.modalContactBox}>
+              <MaterialIcons name="support-agent" size={18} color="#38BDF8" />
+              <View style={styles.modalContactTextWrap}>
+                <Text style={styles.modalContactLabel}>Admin / Support Contact</Text>
+                <Text style={styles.modalContactValue}>info@devqsoft.com</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.modalPrimaryBtn}
+              onPress={() => setStatusModal(null)}
+            >
+              <Text style={styles.modalPrimaryBtnText}>Okay, Got It</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
     </View>
   );
@@ -547,6 +623,103 @@ const styles = StyleSheet.create({
     color: '#64748B',
     textAlign: 'center',
     lineHeight: 18,
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 23, 0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+  },
+
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#1E293B',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 20,
+  },
+
+  modalIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#F8FAFC',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+
+  modalMessage: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#CBD5E1',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+
+  modalContactBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(14, 165, 233, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 18,
+  },
+
+  modalContactTextWrap: {
+    flex: 1,
+  },
+
+  modalContactLabel: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+
+  modalContactValue: {
+    fontSize: 13,
+    color: '#38BDF8',
+    fontWeight: '700',
+    marginTop: 1,
+  },
+
+  modalPrimaryBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  modalPrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '800',
   },
 
 });

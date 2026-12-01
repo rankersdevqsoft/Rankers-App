@@ -244,6 +244,16 @@ export const API_END_POINTS = {
     TYPE: 'PUT',
     KEY: 'updateUserProfile',
   },
+  deactivateMyAccount: {
+    END_POINT: 'user/account/deactivate',
+    TYPE: 'POST',
+    KEY: 'deactivateMyAccount',
+  },
+  deleteMyAccount: {
+    END_POINT: 'user/account/delete',
+    TYPE: 'POST',
+    KEY: 'deleteMyAccount',
+  },
   getUserById: {
     END_POINT: 'user/:id',
     TYPE: 'GET',

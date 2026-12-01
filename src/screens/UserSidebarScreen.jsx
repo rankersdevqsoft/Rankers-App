@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 
 import {
+  ActivityIndicator,
   Animated,
   Modal,
   ScrollView,
@@ -15,6 +16,7 @@ import { useDispatch } from 'react-redux';
 import { httpRequest, logOut } from '../redux/Action';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../components/GlobalToast';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import { trackClick } from '../utils/trackClick';
@@ -81,10 +83,14 @@ const UserSidebarScreen = ({ navigation, route }) => {
   const dispatch = useDispatch();
 
   const { theme, isDark, toggleTheme } = useTheme();
+  const toast = useToast();
   const reduceMotion = useReducedMotion();
 
   const [logoutModal, setLogoutModal] = useState(false);
   const [modalRendered, setModalRendered] = useState(false);
+  const [showAccountChoiceModal, setShowAccountChoiceModal] = useState(false);
+  const [accountActionModal, setAccountActionModal] = useState(null); // null | 'deactivate' | 'delete'
+  const [isAccountActionLoading, setIsAccountActionLoading] = useState(false);
   const modalAnim = useRef(new Animated.Value(0)).current;
   const toggleAnim = useRef(new Animated.Value(isDark ? 20 : 0)).current;
   const logoutInProgress = useRef(false);
@@ -140,54 +146,102 @@ const UserSidebarScreen = ({ navigation, route }) => {
   };
 
 
+  const performLocalCleanup = async () => {
+    try {
+      dispatch({ type: 'SOCKET_DISCONNECT' });
+    } catch (e) {}
+
+    // 1. Invalidate FCM token on device so next login generates fresh token
+    try {
+      await deleteFCMToken();
+    } catch (e) {
+      console.log('Error invalidating FCM token on device:', e);
+    }
+
+    // 2. Clear local storage: auth token, stored FCM token, user data
+    const keysToRemove = [
+      'accessToken',
+      'refreshToken',
+      'userData',
+      'fcmToken',
+      'userEmail',
+    ];
+    for (const key of keysToRemove) {
+      try {
+        await AsyncStorage.removeItem(key);
+      } catch (e) {
+        console.log(`Error removing ${key} on logout:`, e);
+      }
+    }
+
+    // 3. Reset redux state (and trigger socket disconnect)
+    dispatch(logOut());
+
+    // 4. Reset navigation to Login screen so user cannot go back
+    if (navigationRef.isReady()) {
+      navigationRef.reset({
+        index: 0,
+        routes: [{ name: 'Login' }],
+      });
+    } else {
+      const parentNav = navigation.getParent();
+      if (parentNav) {
+        parentNav.reset({
+          index: 0,
+          routes: [{ name: 'Login' }],
+        });
+      } else {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'Login' }],
+        });
+      }
+    }
+  };
+
+  const handleConfirmAccountAction = async () => {
+    if (isAccountActionLoading || !accountActionModal) return;
+    const isDeleteAction = accountActionModal === 'delete';
+    setIsAccountActionLoading(true);
+
+    let fcmToken = null;
+    try {
+      fcmToken = await getStoredOrCurrentFCMToken();
+    } catch (e) {}
+
+    dispatch(
+      httpRequest({
+        key: isDeleteAction
+          ? API_END_POINTS.deleteMyAccount.KEY
+          : API_END_POINTS.deactivateMyAccount.KEY,
+        data: fcmToken ? { fcmToken } : {},
+        onSuccess: async () => {
+          setIsAccountActionLoading(false);
+          setAccountActionModal(null);
+          toast.success(
+            isDeleteAction
+              ? 'Account deleted. Contact admin if you wish to reactivate it.'
+              : 'Account deactivated. Log in within 30 days to reactivate.',
+          );
+          await performLocalCleanup();
+        },
+        onError: (err) => {
+          setIsAccountActionLoading(false);
+          const msg =
+            err?.message ||
+            err?.data?.message ||
+            `Unable to ${isDeleteAction ? 'delete' : 'deactivate'} account.`;
+          toast.error(msg);
+        },
+      }),
+    );
+  };
+
   const handleConfirmLogout = async () => {
     if (logoutInProgress.current) return;
     logoutInProgress.current = true;
 
     setLogoutModal(false);
-
-    const performLocalCleanup = async () => {
-      // 1. Invalidate FCM token on device so next login generates fresh token
-      try {
-        await deleteFCMToken();
-      } catch (e) {
-        console.log('Error invalidating FCM token on device:', e);
-      }
-
-     // 2. Clear local storage: auth token, stored FCM token, user data
-const keysToRemove = ['accessToken', 'refreshToken', 'userData', 'fcmToken'];
-for (const key of keysToRemove) {
-  try {
-    await AsyncStorage.removeItem(key);
-  } catch (e) {
-    console.log(`Error removing ${key} on logout:`, e);
-  }
-}
-
-      // 3. Reset redux state (and trigger socket disconnect)
-      dispatch(logOut());
-
-      // 4. Reset navigation to Login screen so user cannot go back
-      if (navigationRef.isReady()) {
-        navigationRef.reset({
-          index: 0,
-          routes: [{ name: 'Login' }],
-        });
-      } else {
-        const parentNav = navigation.getParent();
-        if (parentNav) {
-          parentNav.reset({
-            index: 0,
-            routes: [{ name: 'Login' }],
-          });
-        } else {
-          navigation.reset({
-            index: 0,
-            routes: [{ name: 'Login' }],
-          });
-        }
-      }
-    };
 
     let isCleanedUp = false;
     const cleanupOnce = async () => {
@@ -478,6 +532,8 @@ for (const key of keysToRemove) {
               </AnimatedPressable>
             </View>
 
+          
+
             <AnimatedPressable
               scaleTo={0.97}
               style={[
@@ -513,6 +569,44 @@ for (const key of keysToRemove) {
                 ]}
               >
                 Sign Out
+              </Text>
+            </AnimatedPressable>
+
+            <AnimatedPressable
+              scaleTo={0.97}
+              style={[
+                styles.accountActionButton,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(245, 158, 11, 0.08)'
+                    : '#fffbeb',
+                  borderColor: isDark
+                    ? 'rgba(245, 158, 11, 0.28)'
+                    : '#fde68a',
+                },
+              ]}
+              onPress={() => {
+                trackClick('Delete & Deactivate Account');
+                setShowAccountChoiceModal(true);
+              }}
+            >
+              <View style={styles.signoutIconBox}>
+                <MaterialIcons
+                  name="manage-accounts"
+                  size={20}
+                  color="#d97706"
+                />
+              </View>
+
+              <Text
+                style={[
+                  styles.signoutText,
+                  {
+                    color: isDark ? '#fbbf24' : '#b45309',
+                  },
+                ]}
+              >
+                Delete / Deactivate Account
               </Text>
             </AnimatedPressable>
           </View>
@@ -657,6 +751,336 @@ for (const key of keysToRemove) {
               </View>
             </Animated.View>
           </Animated.View>
+        </Modal>
+        {/* STEP 1: CHOOSE DEACTIVATE OR DELETE MODAL */}
+        <Modal
+          visible={showAccountChoiceModal}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setShowAccountChoiceModal(false)}
+        >
+          <View
+            style={[
+              styles.modalOverlay,
+              { backgroundColor: theme.overlay },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalBox,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.modalHeader,
+                  { borderBottomColor: theme.border },
+                ]}
+              >
+                <View style={styles.modalTitleRow}>
+                  <View style={styles.warningIcon}>
+                    <MaterialIcons
+                      name="manage-accounts"
+                      size={20}
+                      color="#f59e0b"
+                    />
+                  </View>
+                  <Text style={[styles.modalTitle, { color: theme.text }]}>
+                    Account Options
+                  </Text>
+                </View>
+
+                <AnimatedPressable
+                  scaleTo={0.9}
+                  style={[
+                    styles.modalClose,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                  onPress={() => setShowAccountChoiceModal(false)}
+                >
+                  <MaterialIcons
+                    name="close"
+                    size={18}
+                    color={theme.textSecondary}
+                  />
+                </AnimatedPressable>
+              </View>
+
+              <View style={styles.modalBody}>
+                <Text
+                  style={[styles.modalText, { color: theme.textSecondary }]}
+                >
+                  Choose whether you want to temporarily deactivate your account or mark it deleted:
+                </Text>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={[
+                    styles.choiceOptionCard,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(245, 158, 11, 0.10)'
+                        : '#fffbeb',
+                      borderColor: isDark
+                        ? 'rgba(245, 158, 11, 0.30)'
+                        : '#fde68a',
+                    },
+                  ]}
+                  onPress={() => {
+                    setShowAccountChoiceModal(false);
+                    setAccountActionModal('deactivate');
+                  }}
+                >
+                  <View
+                    style={[
+                      styles.choiceIconBox,
+                      {
+                        backgroundColor: isDark
+                          ? 'rgba(245, 158, 11, 0.18)'
+                          : '#fef3c7',
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name="pause-circle-outline"
+                      size={21}
+                      color="#d97706"
+                    />
+                  </View>
+                  <View style={styles.choiceTextCol}>
+                    <Text style={[styles.choiceTitle, { color: theme.text }]}>
+                      Deactivate Account
+                    </Text>
+                    <Text
+                      style={[
+                        styles.choiceSubtext,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      Pause for 30 days. Log back in within 30 days to reactivate.
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={20}
+                    color="#d97706"
+                  />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={[
+                    styles.choiceOptionCard,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(239, 68, 68, 0.10)'
+                        : '#fef2f2',
+                      borderColor: isDark
+                        ? 'rgba(239, 68, 68, 0.30)'
+                        : '#fecaca',
+                      marginTop: 10,
+                    },
+                  ]}
+                  onPress={() => {
+                    setShowAccountChoiceModal(false);
+                    setAccountActionModal('delete');
+                  }}
+                >
+                  <View
+                    style={[
+                      styles.choiceIconBox,
+                      {
+                        backgroundColor: isDark
+                          ? 'rgba(239, 68, 68, 0.18)'
+                          : '#fee2e2',
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name="delete-forever"
+                      size={21}
+                      color={theme.danger}
+                    />
+                  </View>
+                  <View style={styles.choiceTextCol}>
+                    <Text
+                      style={[styles.choiceTitle, { color: theme.danger }]}
+                    >
+                      Delete Account
+                    </Text>
+                    <Text
+                      style={[
+                        styles.choiceSubtext,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      Marks account deleted. Contact admin to reactivate later.
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={20}
+                    color={theme.danger}
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* STEP 2: DEACTIVATE / DELETE CONFIRMATION MODAL */}
+        <Modal
+          visible={Boolean(accountActionModal)}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => {
+            if (!isAccountActionLoading) setAccountActionModal(null);
+          }}
+        >
+          <View
+            style={[
+              styles.modalOverlay,
+              { backgroundColor: theme.overlay },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalBox,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.modalHeader,
+                  { borderBottomColor: theme.border },
+                ]}
+              >
+                <View style={styles.modalTitleRow}>
+                  <View
+                    style={[
+                      styles.warningIcon,
+                      {
+                        backgroundColor:
+                          accountActionModal === 'delete'
+                            ? 'rgba(239,68,68,0.15)'
+                            : 'rgba(245,158,11,0.15)',
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={
+                        accountActionModal === 'delete'
+                          ? 'delete-forever'
+                          : 'pause-circle-filled'
+                      }
+                      size={20}
+                      color={
+                        accountActionModal === 'delete'
+                          ? theme.danger
+                          : '#f59e0b'
+                      }
+                    />
+                  </View>
+                  <Text style={[styles.modalTitle, { color: theme.text }]}>
+                    {accountActionModal === 'delete'
+                      ? 'Confirm Delete Account'
+                      : 'Confirm Deactivate Account'}
+                  </Text>
+                </View>
+
+                <AnimatedPressable
+                  scaleTo={0.9}
+                  style={[
+                    styles.modalClose,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                  onPress={() => {
+                    if (!isAccountActionLoading) setAccountActionModal(null);
+                  }}
+                >
+                  <MaterialIcons
+                    name="close"
+                    size={18}
+                    color={theme.textSecondary}
+                  />
+                </AnimatedPressable>
+              </View>
+
+              <View style={styles.modalBody}>
+                <Text
+                  style={[styles.modalText, { color: theme.textSecondary }]}
+                >
+                  {accountActionModal === 'delete'
+                    ? 'Your account will be marked as deleted and you will be signed out immediately. If you try to log in again, you will need to contact the admin to reactivate it.'
+                    : 'Your account will be temporarily deactivated. Log back in within 30 days to reactivate it anytime. If there is no login for 30 days, your account will be marked as deleted.'}
+                </Text>
+
+                <View
+                  style={[
+                    styles.modalActions,
+                    { borderTopColor: theme.border },
+                  ]}
+                >
+                  <AnimatedPressable
+                    scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                    style={[
+                      styles.cancelButton,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    onPress={() => {
+                      if (!isAccountActionLoading) setAccountActionModal(null);
+                    }}
+                  >
+                    <Text style={[styles.cancelText, { color: theme.text }]}>
+                      Cancel
+                    </Text>
+                  </AnimatedPressable>
+
+                  <AnimatedPressable
+                    scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                    style={[
+                      styles.confirmButton,
+                      {
+                        backgroundColor:
+                          accountActionModal === 'delete'
+                            ? '#ef4444'
+                            : '#d97706',
+                        opacity: isAccountActionLoading ? 0.65 : 1,
+                      },
+                    ]}
+                    onPress={handleConfirmAccountAction}
+                  >
+                    {isAccountActionLoading ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Text style={styles.confirmText}>
+                        {accountActionModal === 'delete'
+                          ? 'Yes, Delete'
+                          : 'Yes, Deactivate'}
+                      </Text>
+                    )}
+                  </AnimatedPressable>
+                </View>
+              </View>
+            </View>
+          </View>
         </Modal>
       </AnimatedScreen>
     </SafeAreaView>
@@ -963,6 +1387,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 10,
   },
 
   signoutIconBox: {
@@ -1109,6 +1534,51 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#ffffff',
+  },
+
+  accountActionButton: {
+    width: '100%',
+    minHeight: 49,
+    borderRadius: 13,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+
+  choiceOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 14,
+  },
+
+  choiceIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 11,
+  },
+
+  choiceTextCol: {
+    flex: 1,
+    marginRight: 6,
+  },
+
+  choiceTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+
+  choiceSubtext: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 2,
   },
 });
 

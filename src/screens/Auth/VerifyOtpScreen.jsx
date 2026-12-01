@@ -1,9 +1,11 @@
 import React, { useRef, useState } from 'react';
 
 import {
+  ActivityIndicator,
   Animated,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -11,6 +13,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { useDispatch } from 'react-redux';
 
@@ -29,6 +33,10 @@ const VerifyOtpScreen = ({ route, navigation }) => {
   const toast = useToast();
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  const [reactivatePrompt, setReactivatePrompt] = useState(null); // { otp, daysRemaining, deactivatedAt }
+  const [reactivating, setReactivating] = useState(false);
+  const [activatedModal, setActivatedModal] = useState(false);
+  const [statusModal, setStatusModal] = useState(null); // { code, title, message }
   const verifyInProgress = useRef(false);
   const timerRef = useRef(null);
 
@@ -56,15 +64,15 @@ const VerifyOtpScreen = ({ route, navigation }) => {
     return null;
   };
 
-  const handleVerify = async (otpValue = otp) => {
+  const handleVerify = async (otpValue = otp, confirmReactivate = false) => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
 
-    if (verifyInProgress.current || loading) return;
+    if (verifyInProgress.current || (loading && !confirmReactivate)) return;
 
-    const trimmedOtp = otpValue.trim();
+    const trimmedOtp = String(otpValue || '').trim();
 
     if (!trimmedOtp || trimmedOtp.length !== 6) {
       toast.warning('Please enter a valid 6-digit OTP code.');
@@ -75,7 +83,11 @@ const VerifyOtpScreen = ({ route, navigation }) => {
     console.log(`[VERIFY_OTP ${tStart}] Button pressed / verification triggered with OTP:`, trimmedOtp);
 
     verifyInProgress.current = true;
-    setLoading(true);
+    if (confirmReactivate) {
+      setReactivating(true);
+    } else {
+      setLoading(true);
+    }
 
     try {
       // 1. Get cached FCM token without blocking (do NOT block on slow iOS APNs registration)
@@ -99,11 +111,25 @@ const VerifyOtpScreen = ({ route, navigation }) => {
             accountType: 'User',
             fcmToken,
             platform: Platform.OS,
+            ...(confirmReactivate ? { confirmReactivate: true } : {}),
           },
 
           onSuccess: async (response) => {
             console.log(`[VERIFY_OTP ${new Date().toISOString()}] userVerifyOtp response SUCCESS:`, response);
             try {
+              const resBody = response?.data || response || {};
+              if (resBody?.requiresReactivation) {
+                setLoading(false);
+                setReactivating(false);
+                verifyInProgress.current = false;
+                setReactivatePrompt({
+                  otp: trimmedOtp,
+                  daysRemaining: resBody?.daysRemaining ?? 30,
+                  deactivatedAt: resBody?.deactivatedAt || null,
+                });
+                return;
+              }
+
               const token = extractToken(response, [
                 'accessToken',
                 'token',
@@ -113,6 +139,7 @@ const VerifyOtpScreen = ({ route, navigation }) => {
 
               if (!token) {
                 setLoading(false);
+                setReactivating(false);
                 verifyInProgress.current = false;
                 toast.error('Authentication token not found in response.');
                 return;
@@ -160,11 +187,24 @@ const VerifyOtpScreen = ({ route, navigation }) => {
                 }),
               );
 
-              // Navigate immediately!
-              console.log(`[VERIFY_OTP ${new Date().toISOString()}] Navigating to UserDashboard...`);
               setLoading(false);
+              setReactivating(false);
               verifyInProgress.current = false;
 
+              const wasReactivated = Boolean(
+                confirmReactivate ||
+                  response?.reactivated ||
+                  resBody?.reactivated,
+              );
+
+              if (wasReactivated) {
+                setReactivatePrompt(null);
+                setActivatedModal(true);
+                return;
+              }
+
+              // Navigate immediately for normal active logins!
+              console.log(`[VERIFY_OTP ${new Date().toISOString()}] Navigating to UserDashboard...`);
               toast.success('Welcome to Rankers!');
 
               navigation.reset({
@@ -174,6 +214,7 @@ const VerifyOtpScreen = ({ route, navigation }) => {
             } catch (innerError) {
               console.log('Error inside verify onSuccess handler:', innerError);
               setLoading(false);
+              setReactivating(false);
               verifyInProgress.current = false;
               toast.error('An error occurred while saving your session. Please try again.');
             }
@@ -182,12 +223,37 @@ const VerifyOtpScreen = ({ route, navigation }) => {
           onError: (error) => {
             console.log(`[VERIFY_OTP ${new Date().toISOString()}] userVerifyOtp response ERROR:`, error);
             setLoading(false);
+            setReactivating(false);
             verifyInProgress.current = false;
+            setReactivatePrompt(null);
             setOtp('');
 
+            const errData =
+              error?.errorDetails?.data ||
+              error?.response?.data ||
+              error?.data ||
+              {};
+            const errCode = errData?.code;
+
+            if (errCode === 'ACCOUNT_DELETED' || errCode === 'ACCOUNT_BLOCKED') {
+              setStatusModal({
+                code: errCode,
+                title:
+                  errCode === 'ACCOUNT_DELETED'
+                    ? 'Account Deleted'
+                    : 'Account Blocked',
+                message:
+                  errData?.message ||
+                  (errCode === 'ACCOUNT_DELETED'
+                    ? 'Your account has been deleted. Please contact the admin to reactivate your account.'
+                    : 'Your account has been deactivated by admin. Please contact support.'),
+              });
+              return;
+            }
+
             const errMsg =
+              errData?.message ||
               error?.message ||
-              error?.data?.message ||
               'Unable to verify OTP. Please try again.';
             toast.error(errMsg);
           },
@@ -196,6 +262,7 @@ const VerifyOtpScreen = ({ route, navigation }) => {
     } catch (outerError) {
       console.log('Unexpected error before dispatching verify:', outerError);
       setLoading(false);
+      setReactivating(false);
       verifyInProgress.current = false;
       toast.error('Failed to initiate verification. Please try again.');
     }
@@ -310,6 +377,176 @@ const VerifyOtpScreen = ({ route, navigation }) => {
           </View>
         </SlideInView>
       </KeyboardAvoidingView>
+
+      {/* ==============================
+          MODAL 1: CONFIRM REACTIVATION OF DEACTIVATED ACCOUNT
+      ============================== */}
+      <Modal
+        visible={Boolean(reactivatePrompt)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!reactivating) {
+            setReactivatePrompt(null);
+            navigation.goBack();
+          }
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, styles.amberModalBorder]}>
+            <View style={[styles.modalIconCircle, styles.amberIconBg]}>
+              <MaterialIcons name="restore" size={30} color="#F59E0B" />
+            </View>
+
+            <Text style={styles.modalTitle}>Reactivate Your Account?</Text>
+
+            <Text style={styles.modalMessage}>
+              Your account is currently deactivated. You have{' '}
+              <Text style={styles.boldHighlight}>
+                {reactivatePrompt?.daysRemaining || 30} day
+                {(reactivatePrompt?.daysRemaining || 30) === 1 ? '' : 's'}
+              </Text>{' '}
+              left in your 30-day grace period before it is deleted.
+              {'\n\n'}
+              Do you want to reactivate your account and log in now?
+            </Text>
+
+            <View style={styles.modalButtonRow}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={reactivating}
+                style={styles.modalSecondaryBtn}
+                onPress={() => {
+                  setReactivatePrompt(null);
+                  navigation.goBack();
+                }}
+              >
+                <Text style={styles.modalSecondaryText}>Keep Deactivated</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={reactivating}
+                style={[
+                  styles.modalPrimaryBtn,
+                  styles.emeraldPrimaryBtn,
+                  reactivating && styles.disabledBtn,
+                ]}
+                onPress={() => handleVerify(reactivatePrompt?.otp, true)}
+              >
+                {reactivating ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalPrimaryBtnText}>Yes, Reactivate</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ==============================
+          MODAL 2: ACCOUNT ACTIVATED CONFIRMATION
+      ============================== */}
+      <Modal
+        visible={activatedModal}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          setActivatedModal(false);
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'UserDashboard' }],
+          });
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, styles.emeraldModalBorder]}>
+            <View style={[styles.modalIconCircle, styles.emeraldIconBg]}>
+              <MaterialIcons name="check-circle" size={32} color="#10B981" />
+            </View>
+
+            <Text style={styles.modalTitle}>Account Activated!</Text>
+
+            <Text style={styles.modalMessage}>
+              Welcome back! Your account is now active again and your profile &
+              test history are ready.
+            </Text>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[styles.modalFullBtn, styles.emeraldPrimaryBtn]}
+              onPress={() => {
+                setActivatedModal(false);
+                toast.success('Welcome back! Your account is active.');
+                navigation.reset({
+                  index: 0,
+                  routes: [{ name: 'UserDashboard' }],
+                });
+              }}
+            >
+              <Text style={styles.modalPrimaryBtnText}>Continue to App</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ==============================
+          MODAL 3: DELETED / BLOCKED ACCOUNT CONTACT ADMIN
+      ============================== */}
+      <Modal
+        visible={Boolean(statusModal)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          setStatusModal(null);
+          navigation.goBack();
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, styles.redModalBorder]}>
+            <View style={[styles.modalIconCircle, styles.redIconBg]}>
+              <MaterialIcons
+                name={
+                  statusModal?.code === 'ACCOUNT_DELETED'
+                    ? 'delete-forever'
+                    : 'block'
+                }
+                size={30}
+                color="#EF4444"
+              />
+            </View>
+
+            <Text style={styles.modalTitle}>
+              {statusModal?.title || 'Account Unavailable'}
+            </Text>
+
+            <Text style={styles.modalMessage}>{statusModal?.message}</Text>
+
+            <View style={styles.modalContactBox}>
+              <MaterialIcons name="support-agent" size={18} color="#38BDF8" />
+              <View style={styles.modalContactTextWrap}>
+                <Text style={styles.modalContactLabel}>Admin / Support Contact</Text>
+                <Text style={styles.modalContactValue}>info@devqsoft.com</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[styles.modalFullBtn, styles.redPrimaryBtn]}
+              onPress={() => {
+                setStatusModal(null);
+                navigation.goBack();
+              }}
+            >
+              <Text style={styles.modalPrimaryBtnText}>Back to Login</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -591,6 +828,175 @@ const styles = StyleSheet.create({
     fontSize: 13,
 
     fontWeight: '600',
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 23, 0.80)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+  },
+
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#1E293B',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 20,
+  },
+
+  amberModalBorder: {
+    borderColor: 'rgba(245, 158, 11, 0.4)',
+  },
+
+  emeraldModalBorder: {
+    borderColor: 'rgba(16, 185, 129, 0.4)',
+  },
+
+  redModalBorder: {
+    borderColor: 'rgba(239, 68, 68, 0.4)',
+  },
+
+  modalIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+
+  amberIconBg: {
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+  },
+
+  emeraldIconBg: {
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+  },
+
+  redIconBg: {
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+  },
+
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#F8FAFC',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+
+  modalMessage: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#CBD5E1',
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+
+  boldHighlight: {
+    color: '#FBBF24',
+    fontWeight: '800',
+  },
+
+  modalButtonRow: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+  },
+
+  modalSecondaryBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#475569',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+
+  modalSecondaryText: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  modalPrimaryBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+
+  modalFullBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  emeraldPrimaryBtn: {
+    backgroundColor: '#10B981',
+  },
+
+  redPrimaryBtn: {
+    backgroundColor: '#EF4444',
+  },
+
+  disabledBtn: {
+    opacity: 0.65,
+  },
+
+  modalPrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+
+  modalContactBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(14, 165, 233, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 18,
+  },
+
+  modalContactTextWrap: {
+    flex: 1,
+  },
+
+  modalContactLabel: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+
+  modalContactValue: {
+    fontSize: 13,
+    color: '#38BDF8',
+    fontWeight: '700',
+    marginTop: 1,
   },
 });
 

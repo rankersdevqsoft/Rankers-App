@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   ActivityIndicator,
@@ -53,7 +53,10 @@ const ProfileScreen = ({ navigation }) => {
     (state) => state.apiReducer.userGetMe?.response,
   );
   const authUser = useSelector((state) => state.apiReducer.user);
-  const userData = userGetMeResponse?.data || authUser || {};
+  const userData = useMemo(
+    () => userGetMeResponse?.data || authUser || {},
+    [userGetMeResponse, authUser],
+  );
 
   // ===================================================
   // PROFILE
@@ -337,6 +340,10 @@ const ProfileScreen = ({ navigation }) => {
 
   useEffect(() => {
     const backAction = () => {
+      if (showDiscardModal) {
+        setShowDiscardModal(false);
+        return true;
+      }
       if (showDatePicker) {
         setShowDatePicker(false);
         return true;
@@ -357,7 +364,8 @@ const ProfileScreen = ({ navigation }) => {
     return () => {
       backHandler.remove();
     };
-  }, [isEditing, showDatePicker, formData, profile, navigation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditing, showDatePicker, showDiscardModal, formData, profile, navigation]);
 
   useEffect(() => {
     if (showDiscardModal) {
