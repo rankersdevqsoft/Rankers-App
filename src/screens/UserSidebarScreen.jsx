@@ -315,28 +315,30 @@ const UserSidebarScreen = ({ navigation, route }) => {
     >
       <AnimatedScreen>
         {/* CLEAN ACCOUNT HEADER */}
-        <View style={styles.header}>
-          <View style={styles.headerTop}>
-            <View style={styles.brandContainer}>
-              <View
-                style={[
-                  styles.brandIcon,
-                  { backgroundColor: theme.primary },
-                ]}
-              >
-                <Text style={styles.brandIconText}>R</Text>
-              </View>
-              <View>
-                <Text style={[styles.logoText, { color: theme.text }]}>
-                  Account
-                </Text>
-                <Text style={[styles.logoSubText, { color: theme.textSecondary }]}>
-                  Rankers NEET Preparation
-                </Text>
+        <SlideInView from="top" distance={10} duration={300}>
+          <View style={styles.header}>
+            <View style={styles.headerTop}>
+              <View style={styles.brandContainer}>
+                <View
+                  style={[
+                    styles.brandIcon,
+                    { backgroundColor: theme.primary },
+                  ]}
+                >
+                  <Text style={styles.brandIconText}>R</Text>
+                </View>
+                <View>
+                  <Text style={[styles.logoText, { color: theme.text }]}>
+                    Account
+                  </Text>
+                  <Text style={[styles.logoSubText, { color: theme.textSecondary }]}>
+                    Rankers NEET Preparation
+                  </Text>
+                </View>
               </View>
             </View>
           </View>
-        </View>
+        </SlideInView>
 
         <ScrollView
           style={styles.navigation}
@@ -348,10 +350,10 @@ const UserSidebarScreen = ({ navigation, route }) => {
         >
           {/* TOP USER PROFILE CARD */}
           <SlideInView
-            from="top"
-            distance={8}
-            delay={0}
-            duration={ANIMATION_CONFIG.duration.quick}
+            from="bottom"
+            distance={12}
+            delay={50}
+            duration={ANIMATION_CONFIG.duration.normal}
           >
             <AnimatedPressable
               scaleTo={0.98}
@@ -445,339 +447,351 @@ const UserSidebarScreen = ({ navigation, route }) => {
           </SlideInView>
 
           {/* SECTION 1: STUDY & PRACTICE */}
-          <Text
-            style={[
-              styles.settingsSectionLabel,
-              { color: theme.textSecondary, marginTop: 18 },
-            ]}
-          >
-            STUDY & PRACTICE
-          </Text>
-
-          <View
-            style={[
-              styles.settingsGroupCard,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            {studyItems.map((item, index) => {
-              const active = currentRoute === item.route;
-              const isLast = index === studyItems.length - 1;
-              return (
-                <React.Fragment key={item.name}>
-                  <AnimatedPressable
-                    scaleTo={0.99}
-                    style={[
-                      styles.compactRow,
-                      active && {
-                        backgroundColor: isDark
-                          ? 'rgba(56, 189, 248, 0.10)'
-                          : 'rgba(14, 165, 233, 0.06)',
-                      },
-                    ]}
-                    onPress={() => handleNavigation(item.route, item.name)}
-                  >
-                    <View
-                      style={[
-                        styles.settingsRowIconBox,
-                        {
-                          backgroundColor: active
-                            ? theme.primary
-                            : isDark
-                            ? 'rgba(148, 163, 184, 0.12)'
-                            : theme.surface,
-                        },
-                      ]}
-                    >
-                      <MaterialIcons
-                        name={item.icon}
-                        size={19}
-                        color={active ? '#ffffff' : theme.textSecondary}
-                      />
-                    </View>
-
-                    <Text
-                      style={[
-                        styles.settingsRowTitle,
-                        styles.flexTitle,
-                        {
-                          color: active ? theme.primary : theme.text,
-                        },
-                      ]}
-                    >
-                      {item.name}
-                    </Text>
-
-                    <MaterialIcons
-                      name="chevron-right"
-                      size={20}
-                      color={active ? theme.primary : theme.textSecondary}
-                    />
-                  </AnimatedPressable>
-
-                  {!isLast && (
-                    <View
-                      style={[
-                        styles.settingsGroupDivider,
-                        { backgroundColor: theme.border },
-                      ]}
-                    />
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </View>
-
-          {/* SECTION 2: PREFERENCES & SUPPORT */}
-          <Text
-            style={[
-              styles.settingsSectionLabel,
-              { color: theme.textSecondary, marginTop: 18 },
-            ]}
-          >
-            PREFERENCES & SUPPORT
-          </Text>
-
-          <View
-            style={[
-              styles.settingsGroupCard,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <AnimatedPressable
-              scaleTo={0.99}
-              style={styles.settingsRow}
-              onPress={() =>
-                handleNavigation('SupportChatScreen', 'Help & Support')
-              }
+          <SlideInView from="bottom" distance={12} delay={100}>
+            <Text
+              style={[
+                styles.settingsSectionLabel,
+                { color: theme.textSecondary, marginTop: 18 },
+              ]}
             >
-              <View
-                style={[
-                  styles.settingsRowIconBox,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(16, 185, 129, 0.14)'
-                      : '#d1fae5',
-                  },
-                ]}
-              >
-                <MaterialIcons
-                  name="support-agent"
-                  size={19}
-                  color="#10b981"
-                />
-              </View>
-
-              <View style={styles.settingsRowTextCol}>
-                <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
-                  Help & Support
-                </Text>
-                <Text
-                  style={[
-                    styles.settingsRowSubtitle,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  Chat with support or raise a ticket
-                </Text>
-              </View>
-
-              <MaterialIcons
-                name="chevron-right"
-                size={20}
-                color={theme.textSecondary}
-              />
-            </AnimatedPressable>
+              STUDY & PRACTICE
+            </Text>
 
             <View
               style={[
-                styles.settingsGroupDivider,
-                { backgroundColor: theme.border },
+                styles.settingsGroupCard,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
               ]}
-            />
+            >
+              {studyItems.map((item, index) => {
+                const active = currentRoute === item.route;
+                const isLast = index === studyItems.length - 1;
+                return (
+                  <SlideInView
+                    key={item.name}
+                    from="left"
+                    distance={10}
+                    delay={120 + index * 35}
+                    duration={ANIMATION_CONFIG.duration.quick}
+                  >
+                    <AnimatedPressable
+                      scaleTo={0.99}
+                      style={[
+                        styles.compactRow,
+                        active && {
+                          backgroundColor: isDark
+                            ? 'rgba(56, 189, 248, 0.10)'
+                            : 'rgba(14, 165, 233, 0.06)',
+                        },
+                      ]}
+                      onPress={() => handleNavigation(item.route, item.name)}
+                    >
+                      <View
+                        style={[
+                          styles.settingsRowIconBox,
+                          {
+                            backgroundColor: active
+                              ? theme.primary
+                              : isDark
+                              ? 'rgba(148, 163, 184, 0.12)'
+                              : theme.surface,
+                          },
+                        ]}
+                      >
+                        <MaterialIcons
+                          name={item.icon}
+                          size={19}
+                          color={active ? '#ffffff' : theme.textSecondary}
+                        />
+                      </View>
 
-            <View style={styles.settingsRow}>
-              <View
-                style={[
-                  styles.settingsRowIconBox,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(56, 189, 248, 0.14)'
-                      : theme.primaryLight,
-                  },
-                ]}
-              >
-                <MaterialIcons
-                  name={isDark ? 'dark-mode' : 'light-mode'}
-                  size={19}
-                  color={theme.primary}
-                />
-              </View>
+                      <Text
+                        style={[
+                          styles.settingsRowTitle,
+                          styles.flexTitle,
+                          {
+                            color: active ? theme.primary : theme.text,
+                          },
+                        ]}
+                      >
+                        {item.name}
+                      </Text>
 
-              <View style={styles.settingsRowTextCol}>
-                <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
-                  {isDark ? 'Dark Mode' : 'Light Mode'}
-                </Text>
-                <Text
-                  style={[
-                    styles.settingsRowSubtitle,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  {isDark ? 'Dark appearance active' : 'Light appearance active'}
-                </Text>
-              </View>
+                      <MaterialIcons
+                        name="chevron-right"
+                        size={20}
+                        color={active ? theme.primary : theme.textSecondary}
+                      />
+                    </AnimatedPressable>
 
+                    {!isLast && (
+                      <View
+                        style={[
+                          styles.settingsGroupDivider,
+                          { backgroundColor: theme.border },
+                        ]}
+                      />
+                    )}
+                  </SlideInView>
+                );
+              })}
+            </View>
+          </SlideInView>
+
+          {/* SECTION 2: PREFERENCES & SUPPORT */}
+          <SlideInView from="bottom" distance={12} delay={280}>
+            <Text
+              style={[
+                styles.settingsSectionLabel,
+                { color: theme.textSecondary, marginTop: 18 },
+              ]}
+            >
+              PREFERENCES & SUPPORT
+            </Text>
+
+            <View
+              style={[
+                styles.settingsGroupCard,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
               <AnimatedPressable
-                scaleTo={0.94}
-                onPress={toggleTheme}
-                style={[
-                  styles.toggle,
-                  {
-                    backgroundColor: isDark ? theme.primary : '#cbd5e1',
-                  },
-                ]}
+                scaleTo={0.99}
+                style={styles.settingsRow}
+                onPress={() =>
+                  handleNavigation('SupportChatScreen', 'Help & Support')
+                }
               >
-                <Animated.View
+                <View
                   style={[
-                    styles.toggleCircle,
+                    styles.settingsRowIconBox,
                     {
-                      transform: [{ translateX: toggleAnim }],
+                      backgroundColor: isDark
+                        ? 'rgba(16, 185, 129, 0.14)'
+                        : '#d1fae5',
                     },
                   ]}
                 >
-                  <Text style={styles.toggleCircleIcon}>
-                    {isDark ? '🌙' : '☀️'}
+                  <MaterialIcons
+                    name="support-agent"
+                    size={19}
+                    color="#10b981"
+                  />
+                </View>
+
+                <View style={styles.settingsRowTextCol}>
+                  <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                    Help & Support
                   </Text>
-                </Animated.View>
+                  <Text
+                    style={[
+                      styles.settingsRowSubtitle,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Chat with support or raise a ticket
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textSecondary}
+                />
               </AnimatedPressable>
-            </View>
-          </View>
 
-          {/* SECTION 3: ACCOUNT */}
-          <Text
-            style={[
-              styles.settingsSectionLabel,
-              { color: theme.textSecondary, marginTop: 18 },
-            ]}
-          >
-            ACCOUNT
-          </Text>
-
-          <View
-            style={[
-              styles.settingsGroupCard,
-              {
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <AnimatedPressable
-              scaleTo={0.99}
-              style={styles.settingsRow}
-              onPress={() => {
-                trackClick('Manage Account');
-                setShowAccountChoiceModal(true);
-              }}
-            >
               <View
                 style={[
-                  styles.settingsRowIconBox,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(245, 158, 11, 0.14)'
-                      : '#fef3c7',
-                  },
+                  styles.settingsGroupDivider,
+                  { backgroundColor: theme.border },
                 ]}
-              >
-                <MaterialIcons
-                  name="manage-accounts"
-                  size={19}
-                  color="#d97706"
-                />
-              </View>
+              />
 
-              <View style={styles.settingsRowTextCol}>
-                <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
-                  Manage Account
-                </Text>
-                <Text
+              <View style={styles.settingsRow}>
+                <View
                   style={[
-                    styles.settingsRowSubtitle,
-                    { color: theme.textSecondary },
+                    styles.settingsRowIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(56, 189, 248, 0.14)'
+                        : theme.primaryLight,
+                    },
                   ]}
                 >
-                  Deactivate or delete your account
-                </Text>
-              </View>
+                  <MaterialIcons
+                    name={isDark ? 'dark-mode' : 'light-mode'}
+                    size={19}
+                    color={theme.primary}
+                  />
+                </View>
 
-              <MaterialIcons
-                name="chevron-right"
-                size={20}
-                color={theme.textSecondary}
-              />
-            </AnimatedPressable>
+                <View style={styles.settingsRowTextCol}>
+                  <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                    {isDark ? 'Dark Mode' : 'Light Mode'}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.settingsRowSubtitle,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    {isDark ? 'Dark appearance active' : 'Light appearance active'}
+                  </Text>
+                </View>
+
+                <AnimatedPressable
+                  scaleTo={0.94}
+                  onPress={toggleTheme}
+                  style={[
+                    styles.toggle,
+                    {
+                      backgroundColor: isDark ? theme.primary : '#cbd5e1',
+                    },
+                  ]}
+                >
+                  <Animated.View
+                    style={[
+                      styles.toggleCircle,
+                      {
+                        transform: [{ translateX: toggleAnim }],
+                      },
+                    ]}
+                  >
+                    <Text style={styles.toggleCircleIcon}>
+                      {isDark ? '🌙' : '☀️'}
+                    </Text>
+                  </Animated.View>
+                </AnimatedPressable>
+              </View>
+            </View>
+          </SlideInView>
+
+          {/* SECTION 3: ACCOUNT */}
+          <SlideInView from="bottom" distance={12} delay={340}>
+            <Text
+              style={[
+                styles.settingsSectionLabel,
+                { color: theme.textSecondary, marginTop: 18 },
+              ]}
+            >
+              ACCOUNT
+            </Text>
 
             <View
               style={[
-                styles.settingsGroupDivider,
-                { backgroundColor: theme.border },
+                styles.settingsGroupCard,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
+                },
               ]}
-            />
-
-            <AnimatedPressable
-              scaleTo={0.99}
-              style={styles.settingsRow}
-              onPress={() => {
-                trackClick('Sign Out');
-                setLogoutModal(true);
-              }}
             >
-              <View
-                style={[
-                  styles.settingsRowIconBox,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(239, 68, 68, 0.14)'
-                      : '#fee2e2',
-                  },
-                ]}
+              <AnimatedPressable
+                scaleTo={0.99}
+                style={styles.settingsRow}
+                onPress={() => {
+                  trackClick('Manage Account');
+                  setShowAccountChoiceModal(true);
+                }}
               >
-                <MaterialIcons
-                  name="logout"
-                  size={19}
-                  color={theme.danger}
-                />
-              </View>
-
-              <View style={styles.settingsRowTextCol}>
-                <Text style={[styles.settingsRowTitle, { color: theme.danger }]}>
-                  Sign Out
-                </Text>
-                <Text
+                <View
                   style={[
-                    styles.settingsRowSubtitle,
-                    { color: theme.textSecondary },
+                    styles.settingsRowIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(245, 158, 11, 0.14)'
+                        : '#fef3c7',
+                    },
                   ]}
                 >
-                  Log out of this device
-                </Text>
-              </View>
+                  <MaterialIcons
+                    name="manage-accounts"
+                    size={19}
+                    color="#d97706"
+                  />
+                </View>
 
-              <MaterialIcons
-                name="chevron-right"
-                size={20}
-                color={theme.textSecondary}
+                <View style={styles.settingsRowTextCol}>
+                  <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                    Manage Account
+                  </Text>
+                  <Text
+                    style={[
+                      styles.settingsRowSubtitle,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Deactivate or delete your account
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textSecondary}
+                />
+              </AnimatedPressable>
+
+              <View
+                style={[
+                  styles.settingsGroupDivider,
+                  { backgroundColor: theme.border },
+                ]}
               />
-            </AnimatedPressable>
-          </View>
+
+              <AnimatedPressable
+                scaleTo={0.99}
+                style={styles.settingsRow}
+                onPress={() => {
+                  trackClick('Sign Out');
+                  setLogoutModal(true);
+                }}
+              >
+                <View
+                  style={[
+                    styles.settingsRowIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(239, 68, 68, 0.14)'
+                        : '#fee2e2',
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="logout"
+                    size={19}
+                    color={theme.danger}
+                  />
+                </View>
+
+                <View style={styles.settingsRowTextCol}>
+                  <Text style={[styles.settingsRowTitle, { color: theme.danger }]}>
+                    Sign Out
+                  </Text>
+                  <Text
+                    style={[
+                      styles.settingsRowSubtitle,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Log out of this device
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textSecondary}
+                />
+              </AnimatedPressable>
+            </View>
+          </SlideInView>
         </ScrollView>
 
         <Modal
