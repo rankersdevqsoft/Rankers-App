@@ -158,6 +158,7 @@ const LoginScreen = () => {
           if (errCode === 'ACCOUNT_DELETED' || errCode === 'ACCOUNT_BLOCKED') {
             setStatusModal({
               code: errCode,
+              supportEmail: errData?.supportEmail || '',
               title:
                 errCode === 'ACCOUNT_DELETED'
                   ? 'Account Deleted'
@@ -398,13 +399,17 @@ const LoginScreen = () => {
 
             <Text style={styles.modalMessage}>{statusModal?.message}</Text>
 
-            <View style={styles.modalContactBox}>
-              <MaterialIcons name="support-agent" size={18} color="#38BDF8" />
-              <View style={styles.modalContactTextWrap}>
-                <Text style={styles.modalContactLabel}>Admin / Support Contact</Text>
-                <Text style={styles.modalContactValue}>info@devqsoft.com</Text>
+            {Boolean(statusModal?.supportEmail) && (
+              <View style={styles.modalContactBox}>
+                <MaterialIcons name="support-agent" size={18} color="#38BDF8" />
+                <View style={styles.modalContactTextWrap}>
+                  <Text style={styles.modalContactLabel}>Admin / Support Contact</Text>
+                  <Text style={styles.modalContactValue}>
+                    {statusModal.supportEmail}
+                  </Text>
+                </View>
               </View>
-            </View>
+            )}
 
             <TouchableOpacity
               activeOpacity={0.85}

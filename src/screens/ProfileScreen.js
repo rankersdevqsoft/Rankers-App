@@ -538,26 +538,24 @@ const ProfileScreen = ({ navigation }) => {
           contentContainerStyle={styles.content}
         >
           {/* =============================================
-              COMPACT PROFILE CARD
+              STANDARD CENTERED PROFILE HERO
           ============================================= */}
           <View
             style={[
-              styles.profileCard,
+              styles.profileHeroCard,
               {
                 backgroundColor: theme.card,
                 borderColor: theme.border,
               },
             ]}
           >
-            <View style={styles.imageWrapper}>
+            <View style={styles.heroImageWrapper}>
               <Image
-                source={{
-                  uri: formData.image,
-                }}
+                source={{ uri: formData.image }}
                 style={[
-                  styles.profileImage,
+                  styles.heroProfileImage,
                   {
-                    borderColor: theme.primaryLight,
+                    borderColor: isEditing ? theme.primary : theme.primaryLight,
                   },
                 ]}
               />
@@ -567,445 +565,482 @@ const ProfileScreen = ({ navigation }) => {
                   scaleTo={0.9}
                   onPress={handleImagePick}
                   style={[
-                    styles.cameraButton,
+                    styles.heroCameraButton,
                     {
                       backgroundColor: theme.primary,
                       borderColor: theme.card,
                     },
                   ]}
                 >
-                  <MaterialIcons name="camera-alt" size={13} color="#fff" />
+                  <MaterialIcons name="camera-alt" size={15} color="#fff" />
                 </AnimatedPressable>
               )}
             </View>
 
-            <View style={styles.profileDetails}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.profileName,
-                  {
-                    color: theme.text,
-                  },
-                ]}
-              >
-                {formData.name || 'Your Name'}
-              </Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.heroProfileName, { color: theme.text }]}
+            >
+              {formData.name || 'Your Name'}
+            </Text>
 
-              {!!formData.email && (
+            {!!formData.email && (
+              <View style={styles.heroEmailRow}>
                 <Text
                   numberOfLines={1}
                   style={[
-                    styles.profileEmail,
-                    {
-                      color: theme.textSecondary,
-                    },
+                    styles.heroProfileEmail,
+                    { color: theme.textSecondary },
                   ]}
                 >
                   {formData.email}
                 </Text>
-              )}
-
-              <View
-                style={[
-                  styles.streamBadge,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(14, 165, 233, 0.15)'
-                      : 'rgba(14, 165, 233, 0.10)',
-                    borderColor: isDark
-                      ? 'rgba(14, 165, 233, 0.35)'
-                      : 'rgba(14, 165, 233, 0.25)',
-                  },
-                ]}
-              >
-                <MaterialIcons name="school" size={13} color={theme.primary} />
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.streamBadgeText,
-                    {
-                      color: theme.primary,
-                    },
-                  ]}
-                >
-                  {formData.stream || 'Your Stream'}
-                </Text>
+                <MaterialIcons name="verified" size={14} color={theme.primary} />
               </View>
+            )}
+
+            <View
+              style={[
+                styles.heroStreamBadge,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(14, 165, 233, 0.14)'
+                    : 'rgba(14, 165, 233, 0.08)',
+                  borderColor: isDark
+                    ? 'rgba(14, 165, 233, 0.30)'
+                    : 'rgba(14, 165, 233, 0.22)',
+                },
+              ]}
+            >
+              <MaterialIcons name="school" size={13} color={theme.primary} />
+              <Text
+                numberOfLines={1}
+                style={[styles.streamBadgeText, { color: theme.primary }]}
+              >
+                {formData.stream || 'Stream Not Set'}
+              </Text>
             </View>
           </View>
 
-        {/* =============================================
-            PERSONAL INFORMATION
-        ============================================= */}
-
-        <View
-          style={[
-            styles.section,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}
-        >
+          {/* =============================================
+              VIEW MODE: CLEAN GROUPED DETAILS LIST
+              EDIT MODE: EDITABLE FORM CARD
+          ============================================= */}
           <Text
             style={[
-              styles.sectionTitle,
-              {
-                color: theme.text,
-              },
+              styles.sectionLabel,
+              { color: theme.textSecondary },
             ]}
           >
-            Personal Information
+            {isEditing ? 'EDIT PERSONAL DETAILS' : 'PERSONAL DETAILS'}
           </Text>
 
-          {/* ===========================================
-              NAME
-          =========================================== */}
-
-          <View style={styles.inputGroup}>
-            <Text
-              style={[
-                styles.label,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Full Name
-            </Text>
-
+          {!isEditing ? (
             <View
               style={[
-                styles.inputWrapper,
-                {
-                  backgroundColor: isEditing ? theme.input : theme.surface,
-                  borderColor: theme.border,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name="person"
-                size={20}
-                color={theme.textSecondary}
-              />
-
-              <TextInput
-                value={formData.name}
-                editable={isEditing && !isUpdating}
-                onChangeText={value => handleChange('name', value)}
-                placeholder="Enter your name"
-                placeholderTextColor={theme.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: theme.text,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-
-          {/* ===========================================
-              EMAIL ADDRESS
-          =========================================== */}
-
-          <View style={styles.inputGroup}>
-            <View style={styles.labelRow}>
-              <Text
-                style={[
-                  styles.label,
-                  {
-                    color: theme.textSecondary,
-                  },
-                ]}
-              >
-                Email Address
-              </Text>
-
-              {isEditing && (
-                <View style={styles.verifiedBadge}>
-                  <MaterialIcons name="lock" size={12} color={theme.textMuted} />
-                  <Text style={[styles.lockedText, { color: theme.textMuted }]}>
-                    Registered (Read Only)
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            <View
-              style={[
-                styles.inputWrapper,
-                styles.readOnlyWrapper,
-                {
-                  backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
-                  borderColor: theme.border,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name="email"
-                size={20}
-                color={theme.textSecondary}
-              />
-
-              <TextInput
-                value={formData.email || ''}
-                editable={false}
-                placeholder="No registered email found"
-                placeholderTextColor={theme.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: isEditing ? theme.textSecondary : theme.text,
-                  },
-                ]}
-              />
-
-              <MaterialIcons
-                name={isEditing ? 'lock-outline' : 'verified'}
-                size={18}
-                color={isEditing ? theme.textMuted : theme.primary}
-              />
-            </View>
-          </View>
-
-          {/* ===========================================
-              DATE OF BIRTH
-          =========================================== */}
-
-          <View style={styles.inputGroup}>
-            <Text
-              style={[
-                styles.label,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Date of Birth
-            </Text>
-
-            <TouchableOpacity
-              activeOpacity={isEditing ? 0.7 : 1}
-              disabled={!isEditing || isUpdating}
-              onPress={() => setShowDatePicker(true)}
-              style={[
-                styles.inputWrapper,
-                {
-                  backgroundColor: isEditing ? theme.input : theme.surface,
-                  borderColor: theme.border,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name="cake"
-                size={20}
-                color={theme.textSecondary}
-              />
-
-              <Text
-                style={[
-                  styles.dateText,
-                  {
-                    color: formData.dob ? theme.text : theme.textMuted,
-                  },
-                ]}
-              >
-                {formData.dob || 'DD/MM/YYYY'}
-              </Text>
-
-              {isEditing && (
-                <MaterialIcons
-                  name="calendar-today"
-                  size={19}
-                  color={theme.primary}
-                />
-              )}
-            </TouchableOpacity>
-
-            {/* =========================================
-                DATE PICKER
-            ========================================= */}
-
-            {showDatePicker && isEditing && (
-              <DateTimePicker
-                value={getDateValue()}
-                mode="date"
-                display="calendar"
-                design="material"
-                initialInputMode="default"
-                onChange={handleDateChange}
-                maximumDate={new Date()}
-                positiveButton={{
-                  label: 'OK',
-                  textColor: theme.primary,
-                }}
-                negativeButton={{
-                  label: 'CANCEL',
-                  textColor: theme.primary,
-                }}
-              />
-            )}
-          </View>
-
-          {/* ===========================================
-              STREAM
-          =========================================== */}
-
-          <View
-            style={[
-              styles.inputGroup,
-              {
-                marginBottom: 0,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.label,
-                {
-                  color: theme.textSecondary,
-                },
-              ]}
-            >
-              Stream
-            </Text>
-
-            <View
-              style={[
-                styles.inputWrapper,
-                {
-                  backgroundColor: isEditing ? theme.input : theme.surface,
-                  borderColor: theme.border,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name="school"
-                size={20}
-                color={theme.textSecondary}
-              />
-
-              <TextInput
-                value={formData.stream}
-                editable={isEditing && !isUpdating}
-                onChangeText={value => handleChange('stream', value)}
-                placeholder="Enter your stream"
-                placeholderTextColor={theme.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: theme.text,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* =============================================
-            EDIT BUTTONS
-        ============================================= */}
-
-        {isEditing && (
-          <View style={styles.buttonRow}>
-            <AnimatedPressable
-              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
-              onPress={confirmCancelEdit}
-              disabled={isUpdating}
-              style={[
-                styles.cancelButton,
+                styles.groupedCard,
                 {
                   backgroundColor: theme.card,
                   borderColor: theme.border,
                 },
               ]}
             >
-              <Text
+              <View style={styles.detailRow}>
+                <View
+                  style={[
+                    styles.detailIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(56, 189, 248, 0.12)'
+                        : theme.primaryLight,
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="person" size={18} color={theme.primary} />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Full Name
+                  </Text>
+                  <Text style={[styles.detailValue, { color: theme.text }]}>
+                    {formData.name || 'Not Provided'}
+                  </Text>
+                </View>
+              </View>
+
+              <View
                 style={[
-                  styles.cancelButtonText,
-                  {
-                    color: theme.textSecondary,
-                  },
+                  styles.detailDivider,
+                  { backgroundColor: theme.border },
                 ]}
-              >
-                Cancel
-              </Text>
-            </AnimatedPressable>
+              />
 
-            
-            <AnimatedPressable
-              scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
-              onPress={handleSave}
-              disabled={isUpdating}
-              style={[
-                styles.saveButton,
-                {
-                  backgroundColor: theme.primary,
-                },
-              ]}
-            >
-              {isUpdating ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.saveButtonText}>Save Profile</Text>
-              )}
-            </AnimatedPressable>
-          </View>
-        )}
+              <View style={styles.detailRow}>
+                <View
+                  style={[
+                    styles.detailIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(16, 185, 129, 0.12)'
+                        : '#d1fae5',
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="email" size={18} color="#10b981" />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Email Address
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.detailValue, { color: theme.text }]}
+                  >
+                    {formData.email || 'Not Provided'}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.verifiedPill,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(16, 185, 129, 0.14)'
+                        : '#ecfdf5',
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="verified" size={13} color="#10b981" />
+                  <Text style={styles.verifiedPillText}>Verified</Text>
+                </View>
+              </View>
 
-        {/* =============================================
-            INFO
-        ============================================= */}
+              <View
+                style={[
+                  styles.detailDivider,
+                  { backgroundColor: theme.border },
+                ]}
+              />
 
-        {!isEditing && (
-          <View
-            style={[
-              styles.infoCard,
-              {
-                backgroundColor: theme.successLight,
-                borderColor: isDark ? '#065f46' : '#a7f3d0',
-              },
-            ]}
-          >
+              <View style={styles.detailRow}>
+                <View
+                  style={[
+                    styles.detailIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(245, 158, 11, 0.12)'
+                        : '#fef3c7',
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="cake" size={18} color="#f59e0b" />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Date of Birth
+                  </Text>
+                  <Text
+                    style={[
+                      styles.detailValue,
+                      {
+                        color: formData.dob ? theme.text : theme.textMuted,
+                      },
+                    ]}
+                  >
+                    {formData.dob || 'Not Provided'}
+                  </Text>
+                </View>
+              </View>
+
+              <View
+                style={[
+                  styles.detailDivider,
+                  { backgroundColor: theme.border },
+                ]}
+              />
+
+              <View style={styles.detailRow}>
+                <View
+                  style={[
+                    styles.detailIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(139, 92, 246, 0.14)'
+                        : '#ede9fe',
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="school" size={18} color="#8b5cf6" />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Stream
+                  </Text>
+                  <Text
+                    style={[
+                      styles.detailValue,
+                      {
+                        color: formData.stream ? theme.text : theme.textMuted,
+                      },
+                    ]}
+                  >
+                    {formData.stream || 'Not Provided'}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : (
             <View
               style={[
-                styles.infoIcon,
+                styles.section,
                 {
-                  backgroundColor: theme.success,
+                  backgroundColor: theme.card,
+                  borderColor: theme.border,
                 },
               ]}
             >
-              <MaterialIcons name="check" size={18} color="#fff" />
-            </View>
+              {/* FULL NAME */}
+              <View style={styles.inputGroup}>
+                <Text
+                  style={[styles.label, { color: theme.textSecondary }]}
+                >
+                  Full Name
+                </Text>
+                <View
+                  style={[
+                    styles.inputWrapper,
+                    {
+                      backgroundColor: theme.input,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="person"
+                    size={19}
+                    color={theme.textSecondary}
+                  />
+                  <TextInput
+                    value={formData.name}
+                    editable={!isUpdating}
+                    onChangeText={(value) => handleChange('name', value)}
+                    placeholder="Enter your name"
+                    placeholderTextColor={theme.textMuted}
+                    style={[styles.input, { color: theme.text }]}
+                  />
+                </View>
+              </View>
 
-            <View style={styles.infoContent}>
-              <Text
+              {/* EMAIL ADDRESS (READ ONLY) */}
+              <View style={styles.inputGroup}>
+                <View style={styles.labelRow}>
+                  <Text
+                    style={[styles.label, { color: theme.textSecondary }]}
+                  >
+                    Email Address
+                  </Text>
+                  <View style={styles.verifiedBadge}>
+                    <MaterialIcons
+                      name="lock"
+                      size={12}
+                      color={theme.textMuted}
+                    />
+                    <Text
+                      style={[styles.lockedText, { color: theme.textMuted }]}
+                    >
+                      Registered (Read Only)
+                    </Text>
+                  </View>
+                </View>
+                <View
+                  style={[
+                    styles.inputWrapper,
+                    styles.readOnlyWrapper,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(255,255,255,0.04)'
+                        : '#f8fafc',
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="email"
+                    size={19}
+                    color={theme.textSecondary}
+                  />
+                  <TextInput
+                    value={formData.email || ''}
+                    editable={false}
+                    placeholder="No registered email found"
+                    placeholderTextColor={theme.textMuted}
+                    style={[styles.input, { color: theme.textSecondary }]}
+                  />
+                  <MaterialIcons
+                    name="lock-outline"
+                    size={17}
+                    color={theme.textMuted}
+                  />
+                </View>
+              </View>
+
+              {/* DATE OF BIRTH */}
+              <View style={styles.inputGroup}>
+                <Text
+                  style={[styles.label, { color: theme.textSecondary }]}
+                >
+                  Date of Birth
+                </Text>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  disabled={isUpdating}
+                  onPress={() => setShowDatePicker(true)}
+                  style={[
+                    styles.inputWrapper,
+                    {
+                      backgroundColor: theme.input,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="cake"
+                    size={19}
+                    color={theme.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.dateText,
+                      {
+                        color: formData.dob ? theme.text : theme.textMuted,
+                      },
+                    ]}
+                  >
+                    {formData.dob || 'DD/MM/YYYY'}
+                  </Text>
+                  <MaterialIcons
+                    name="calendar-today"
+                    size={18}
+                    color={theme.primary}
+                  />
+                </TouchableOpacity>
+
+                {showDatePicker && (
+                  <DateTimePicker
+                    value={getDateValue()}
+                    mode="date"
+                    display="calendar"
+                    design="material"
+                    initialInputMode="default"
+                    onChange={handleDateChange}
+                    maximumDate={new Date()}
+                    positiveButton={{
+                      label: 'OK',
+                      textColor: theme.primary,
+                    }}
+                    negativeButton={{
+                      label: 'CANCEL',
+                      textColor: theme.primary,
+                    }}
+                  />
+                )}
+              </View>
+
+              {/* STREAM */}
+              <View style={styles.lastInputGroup}>
+                <Text
+                  style={[styles.label, { color: theme.textSecondary }]}
+                >
+                  Stream
+                </Text>
+                <View
+                  style={[
+                    styles.inputWrapper,
+                    {
+                      backgroundColor: theme.input,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="school"
+                    size={19}
+                    color={theme.textSecondary}
+                  />
+                  <TextInput
+                    value={formData.stream}
+                    editable={!isUpdating}
+                    onChangeText={(value) => handleChange('stream', value)}
+                    placeholder="Enter your stream"
+                    placeholderTextColor={theme.textMuted}
+                    style={[styles.input, { color: theme.text }]}
+                  />
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* EDIT ACTIONS */}
+          {isEditing && (
+            <View style={styles.buttonRow}>
+              <AnimatedPressable
+                scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                onPress={confirmCancelEdit}
+                disabled={isUpdating}
                 style={[
-                  styles.infoTitle,
+                  styles.cancelButton,
                   {
-                    color: theme.success,
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
                   },
                 ]}
               >
-                Profile Information
-              </Text>
+                <Text
+                  style={[
+                    styles.cancelButtonText,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  Cancel
+                </Text>
+              </AnimatedPressable>
 
-              <Text
+              <AnimatedPressable
+                scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
+                onPress={handleSave}
+                disabled={isUpdating}
                 style={[
-                  styles.infoText,
-                  {
-                    color: theme.success,
-                  },
+                  styles.saveButton,
+                  { backgroundColor: theme.primary },
                 ]}
               >
-                Your profile information is up to date. Tap Edit to make
-                changes.
-              </Text>
+                {isUpdating ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveButtonText}>Save Changes</Text>
+                )}
+              </AnimatedPressable>
             </View>
-          </View>
-        )}
+          )}
       </ScrollView>
 
       <Modal
@@ -1275,77 +1310,145 @@ const styles = StyleSheet.create({
   // PROFILE
   // =================================================
 
-  profileCard: {
-    borderRadius: 14,
-    padding: 12,
-    flexDirection: 'row',
+  profileHeroCard: {
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 22,
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 18,
     borderWidth: 1,
-
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
   },
 
-  imageWrapper: {
+  heroImageWrapper: {
     position: 'relative',
-    marginRight: 12,
+    marginBottom: 12,
   },
 
-  profileImage: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+  heroProfileImage: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     borderWidth: 2.5,
   },
 
-  cameraButton: {
+  heroCameraButton: {
     position: 'absolute',
     right: -2,
     bottom: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 2.5,
   },
 
-  profileDetails: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-
-  profileName: {
-    fontSize: 16,
+  heroProfileName: {
+    fontSize: 19,
     fontWeight: '800',
     letterSpacing: -0.2,
+    textAlign: 'center',
   },
 
-  profileEmail: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-
-  streamBadge: {
+  heroEmailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 4,
+  },
+
+  heroProfileEmail: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+
+  heroStreamBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 20,
     borderWidth: 1,
-    marginTop: 5,
+    marginTop: 10,
   },
 
   streamBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+
+  sectionLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    marginBottom: 8,
+    paddingLeft: 4,
+  },
+
+  groupedCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+    marginBottom: 18,
+  },
+
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    minHeight: 58,
+  },
+
+  detailIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+
+  detailTextCol: {
+    flex: 1,
+    marginRight: 8,
+  },
+
+  detailLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  detailValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+
+  detailDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 62,
+  },
+
+  verifiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+
+  verifiedPillText: {
     fontSize: 11,
     fontWeight: '700',
+    color: '#10b981',
+  },
+
+  lastInputGroup: {
+    marginBottom: 0,
   },
 
   // =================================================
@@ -1472,42 +1575,6 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '800',
     color: '#fff',
-  },
-
-  // =================================================
-  // INFO
-  // =================================================
-
-  infoCard: {
-    flexDirection: 'row',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 10,
-    alignItems: 'center',
-  },
-
-  infoIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 9,
-  },
-
-  infoContent: {
-    flex: 1,
-  },
-
-  infoTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-
-  infoText: {
-    fontSize: 11,
-    lineHeight: 15,
   },
 
   // =====================================================

@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Image,
   Modal,
   ScrollView,
   StyleSheet,
@@ -11,8 +12,8 @@ import {
   View,
 } from 'react-native';
 
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useDispatch } from 'react-redux';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDispatch, useSelector } from 'react-redux';
 import { httpRequest, logOut } from '../redux/Action';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../context/ThemeContext';
@@ -31,12 +32,7 @@ import {
 } from '../animations';
 
 
-const menuItems = [
-  {
-    name: 'Profile',
-    icon: 'person',
-    route: 'ProfileScreen',
-  },
+const studyItems = [
   {
     name: 'Dashboard',
     icon: 'dashboard',
@@ -72,19 +68,22 @@ const menuItems = [
     icon: 'bookmark',
     route: 'SavedQuestionsScreen',
   },
-  {
-    name: 'Help & Support',
-    icon: 'support-agent',
-    route: 'SupportChatScreen',
-  },
 ];
 
 const UserSidebarScreen = ({ navigation, route }) => {
   const dispatch = useDispatch();
 
   const { theme, isDark, toggleTheme } = useTheme();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const reduceMotion = useReducedMotion();
+
+  const userGetMeResponse = useSelector(
+    (state) => state.apiReducer.userGetMe?.response,
+  );
+  const authUser = useSelector((state) => state.apiReducer.user);
+  const userData = userGetMeResponse?.data || authUser || {};
+  const [storedEmail, setStoredEmail] = useState('');
 
   const [logoutModal, setLogoutModal] = useState(false);
   const [modalRendered, setModalRendered] = useState(false);
@@ -94,6 +93,19 @@ const UserSidebarScreen = ({ navigation, route }) => {
   const modalAnim = useRef(new Animated.Value(0)).current;
   const toggleAnim = useRef(new Animated.Value(isDark ? 20 : 0)).current;
   const logoutInProgress = useRef(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem('userEmail')
+      .then((val) => {
+        if (val) setStoredEmail(val);
+      })
+      .catch(() => {});
+
+    if (!userGetMeResponse?.data) {
+      dispatch(httpRequest({ key: API_END_POINTS.userGetMe.KEY, silent: true }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -140,10 +152,12 @@ const UserSidebarScreen = ({ navigation, route }) => {
   }, [logoutModal, modalAnim, reduceMotion]);
 
   const currentRoute = route?.name;
-
-  const user = {
-    name: 'User',
-  };
+  const displayName = userData?.name?.trim() || 'Student';
+  const displayEmail = userData?.email || storedEmail || 'NEET Aspirant';
+  const displayStream = Array.isArray(userData?.stream)
+    ? userData.stream.join(', ')
+    : userData?.stream || '';
+  const avatarLetter = displayName.charAt(0).toUpperCase();
 
 
   const performLocalCleanup = async () => {
@@ -300,209 +314,326 @@ const UserSidebarScreen = ({ navigation, route }) => {
       ]}
     >
       <AnimatedScreen>
+        {/* CLEAN ACCOUNT HEADER */}
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <View style={styles.brandContainer}>
               <View
                 style={[
                   styles.brandIcon,
-                  {
-                    backgroundColor: theme.primary,
-                  },
+                  { backgroundColor: theme.primary },
                 ]}
               >
                 <Text style={styles.brandIconText}>R</Text>
               </View>
-
               <View>
-                <Text
-                  style={[
-                    styles.logoText,
-                    {
-                      color: theme.text,
-                    },
-                  ]}
-                >
-                  Rankers
+                <Text style={[styles.logoText, { color: theme.text }]}>
+                  Account
                 </Text>
-
-                <Text
-                  style={[
-                    styles.logoSubText,
-                    {
-                      color: theme.textSecondary,
-                    },
-                  ]}
-                >
-                  NEET Preparation
+                <Text style={[styles.logoSubText, { color: theme.textSecondary }]}>
+                  Rankers NEET Preparation
                 </Text>
               </View>
             </View>
-
-            <AnimatedPressable
-              scaleTo={0.92}
-              style={[
-                styles.closeButton,
-                {
-                  backgroundColor: isDark ? '#334155' : '#f1f5f9',
-                },
-              ]}
-              onPress={() => {
-                if (navigation.canGoBack()) {
-                  navigation.goBack();
-                } else {
-                  navigation.navigate('Dashboard');
-                }
-              }}
-            >
-              <MaterialIcons name="close" size={20} color={theme.text} />
-            </AnimatedPressable>
           </View>
-
-          {/* DIVIDER */}
-          <View
-            style={[
-              styles.divider,
-              {
-                backgroundColor: theme.border,
-              },
-            ]}
-          />
         </View>
-
-       
 
         <ScrollView
           style={styles.navigation}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.navigationContent}
+          contentContainerStyle={[
+            styles.navigationContent,
+            { paddingBottom: Math.max(insets.bottom, 16) + 124 },
+          ]}
         >
-          {menuItems.map((item, index) => {
-            const active = currentRoute === item.route;
-
-            return (
-              <SlideInView
-                key={index}
-                from="left"
-                distance={10}
-                delay={index < 8 ? index * 35 : 0}
-                duration={ANIMATION_CONFIG.duration.quick}
-              >
-                <AnimatedPressable
-                  scaleTo={0.98}
-                  style={[
-                    styles.menuItem,
-                    {
-                      backgroundColor: active ? theme.primary : 'transparent',
-                    },
-                    active && {
-                      shadowColor: theme.primary,
-                      shadowOffset: {
-                        width: 0,
-                        height: 4,
-                      },
-                      shadowOpacity: 0.18,
-                      shadowRadius: 8,
-                      elevation: 3,
-                    },
-                  ]}
-                  onPress={() => handleNavigation(item.route, item.name)}
-                >
-                  {/* ICON */}
-                  <View
-                    style={[
-                      styles.menuIconContainer,
-                      {
-                        backgroundColor: active
-                          ? 'rgba(255,255,255,0.16)'
-                          : theme.surface,
-                      },
-                      {
-                        borderColor: active ? 'transparent' : theme.border,
-                      },
-                    ]}
-                  >
-                    <MaterialIcons
-                      name={item.icon}
-                      size={21}
-                      color={active ? '#ffffff' : theme.textSecondary}
-                    />
-                  </View>
-
-                  {/* LABEL */}
-                  <Text
-                    style={[
-                      styles.menuLabel,
-                      {
-                        color: active ? '#ffffff' : theme.text,
-                      },
-                      active && styles.activeMenuLabel,
-                    ]}
-                  >
-                    {item.name}
-                  </Text>
-
-                  {/* ACTIVE ARROW */}
-                  {active && <Text style={styles.activeArrow}>›</Text>}
-                </AnimatedPressable>
-              </SlideInView>
-            );
-          })}
-
-          <View style={styles.footer}>
-            <View
+          {/* TOP USER PROFILE CARD */}
+          <SlideInView
+            from="top"
+            distance={8}
+            delay={0}
+            duration={ANIMATION_CONFIG.duration.quick}
+          >
+            <AnimatedPressable
+              scaleTo={0.98}
+              onPress={() => handleNavigation('ProfileScreen', 'Profile')}
               style={[
-                styles.themeRow,
+                styles.profileHeroCard,
                 {
                   backgroundColor: theme.card,
                   borderColor: theme.border,
                 },
               ]}
             >
-              <View style={styles.themeLeft}>
+              {userData?.profileImage ? (
+                <Image
+                  source={{ uri: userData.profileImage }}
+                  style={styles.profileHeroAvatarImg}
+                />
+              ) : (
                 <View
                   style={[
-                    styles.themeIconContainer,
-                    {
-                      backgroundColor: theme.primaryLight,
-                    },
+                    styles.profileHeroAvatar,
+                    { backgroundColor: theme.primary },
                   ]}
                 >
-                  <MaterialIcons
-                    name={isDark ? 'dark-mode' : 'light-mode'}
-                    size={20}
-                    color={theme.primary}
-                  />
+                  <Text style={styles.profileHeroAvatarText}>
+                    {avatarLetter}
+                  </Text>
                 </View>
+              )}
 
-                <View>
-                  <Text
+              <View style={styles.profileHeroInfo}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.profileHeroName, { color: theme.text }]}
+                >
+                  {displayName}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.profileHeroEmail,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  {displayEmail}
+                </Text>
+                {Boolean(displayStream) && (
+                  <View
                     style={[
-                      styles.themeTitle,
+                      styles.profileStreamPill,
                       {
-                        color: theme.text,
+                        backgroundColor: isDark
+                          ? 'rgba(56, 189, 248, 0.14)'
+                          : theme.primaryLight,
                       },
                     ]}
                   >
-                    {isDark ? 'Dark Mode' : 'Light Mode'}
-                  </Text>
-
-                  <Text
-                    style={[
-                      styles.themeSubtitle,
-                      {
-                        color: theme.textSecondary,
-                      },
-                    ]}
-                  >
-                    {isDark
-                      ? 'Dark appearance enabled'
-                      : 'Light appearance enabled'}
-                  </Text>
-                </View>
+                    <Text
+                      style={[
+                        styles.profileStreamText,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      {displayStream}
+                    </Text>
+                  </View>
+                )}
               </View>
 
-              {/* TOGGLE */}
+              <View
+                style={[
+                  styles.profileEditChip,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255,255,255,0.06)'
+                      : theme.surface,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.profileEditText, { color: theme.primary }]}>
+                  Profile
+                </Text>
+                <MaterialIcons
+                  name="chevron-right"
+                  size={16}
+                  color={theme.primary}
+                />
+              </View>
+            </AnimatedPressable>
+          </SlideInView>
+
+          {/* SECTION 1: STUDY & PRACTICE */}
+          <Text
+            style={[
+              styles.settingsSectionLabel,
+              { color: theme.textSecondary, marginTop: 18 },
+            ]}
+          >
+            STUDY & PRACTICE
+          </Text>
+
+          <View
+            style={[
+              styles.settingsGroupCard,
+              {
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            {studyItems.map((item, index) => {
+              const active = currentRoute === item.route;
+              const isLast = index === studyItems.length - 1;
+              return (
+                <React.Fragment key={item.name}>
+                  <AnimatedPressable
+                    scaleTo={0.99}
+                    style={[
+                      styles.compactRow,
+                      active && {
+                        backgroundColor: isDark
+                          ? 'rgba(56, 189, 248, 0.10)'
+                          : 'rgba(14, 165, 233, 0.06)',
+                      },
+                    ]}
+                    onPress={() => handleNavigation(item.route, item.name)}
+                  >
+                    <View
+                      style={[
+                        styles.settingsRowIconBox,
+                        {
+                          backgroundColor: active
+                            ? theme.primary
+                            : isDark
+                            ? 'rgba(148, 163, 184, 0.12)'
+                            : theme.surface,
+                        },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name={item.icon}
+                        size={19}
+                        color={active ? '#ffffff' : theme.textSecondary}
+                      />
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.settingsRowTitle,
+                        styles.flexTitle,
+                        {
+                          color: active ? theme.primary : theme.text,
+                        },
+                      ]}
+                    >
+                      {item.name}
+                    </Text>
+
+                    <MaterialIcons
+                      name="chevron-right"
+                      size={20}
+                      color={active ? theme.primary : theme.textSecondary}
+                    />
+                  </AnimatedPressable>
+
+                  {!isLast && (
+                    <View
+                      style={[
+                        styles.settingsGroupDivider,
+                        { backgroundColor: theme.border },
+                      ]}
+                    />
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </View>
+
+          {/* SECTION 2: PREFERENCES & SUPPORT */}
+          <Text
+            style={[
+              styles.settingsSectionLabel,
+              { color: theme.textSecondary, marginTop: 18 },
+            ]}
+          >
+            PREFERENCES & SUPPORT
+          </Text>
+
+          <View
+            style={[
+              styles.settingsGroupCard,
+              {
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <AnimatedPressable
+              scaleTo={0.99}
+              style={styles.settingsRow}
+              onPress={() =>
+                handleNavigation('SupportChatScreen', 'Help & Support')
+              }
+            >
+              <View
+                style={[
+                  styles.settingsRowIconBox,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(16, 185, 129, 0.14)'
+                      : '#d1fae5',
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name="support-agent"
+                  size={19}
+                  color="#10b981"
+                />
+              </View>
+
+              <View style={styles.settingsRowTextCol}>
+                <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                  Help & Support
+                </Text>
+                <Text
+                  style={[
+                    styles.settingsRowSubtitle,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  Chat with support or raise a ticket
+                </Text>
+              </View>
+
+              <MaterialIcons
+                name="chevron-right"
+                size={20}
+                color={theme.textSecondary}
+              />
+            </AnimatedPressable>
+
+            <View
+              style={[
+                styles.settingsGroupDivider,
+                { backgroundColor: theme.border },
+              ]}
+            />
+
+            <View style={styles.settingsRow}>
+              <View
+                style={[
+                  styles.settingsRowIconBox,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(56, 189, 248, 0.14)'
+                      : theme.primaryLight,
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name={isDark ? 'dark-mode' : 'light-mode'}
+                  size={19}
+                  color={theme.primary}
+                />
+              </View>
+
+              <View style={styles.settingsRowTextCol}>
+                <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                  {isDark ? 'Dark Mode' : 'Light Mode'}
+                </Text>
+                <Text
+                  style={[
+                    styles.settingsRowSubtitle,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  {isDark ? 'Dark appearance active' : 'Light appearance active'}
+                </Text>
+              </View>
+
               <AnimatedPressable
                 scaleTo={0.94}
                 onPress={toggleTheme}
@@ -517,11 +648,7 @@ const UserSidebarScreen = ({ navigation, route }) => {
                   style={[
                     styles.toggleCircle,
                     {
-                      transform: [
-                        {
-                          translateX: toggleAnim,
-                        },
-                      ],
+                      transform: [{ translateX: toggleAnim }],
                     },
                   ]}
                 >
@@ -531,83 +658,124 @@ const UserSidebarScreen = ({ navigation, route }) => {
                 </Animated.View>
               </AnimatedPressable>
             </View>
+          </View>
 
-          
+          {/* SECTION 3: ACCOUNT */}
+          <Text
+            style={[
+              styles.settingsSectionLabel,
+              { color: theme.textSecondary, marginTop: 18 },
+            ]}
+          >
+            ACCOUNT
+          </Text>
+
+          <View
+            style={[
+              styles.settingsGroupCard,
+              {
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <AnimatedPressable
+              scaleTo={0.99}
+              style={styles.settingsRow}
+              onPress={() => {
+                trackClick('Manage Account');
+                setShowAccountChoiceModal(true);
+              }}
+            >
+              <View
+                style={[
+                  styles.settingsRowIconBox,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(245, 158, 11, 0.14)'
+                      : '#fef3c7',
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name="manage-accounts"
+                  size={19}
+                  color="#d97706"
+                />
+              </View>
+
+              <View style={styles.settingsRowTextCol}>
+                <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                  Manage Account
+                </Text>
+                <Text
+                  style={[
+                    styles.settingsRowSubtitle,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  Deactivate or delete your account
+                </Text>
+              </View>
+
+              <MaterialIcons
+                name="chevron-right"
+                size={20}
+                color={theme.textSecondary}
+              />
+            </AnimatedPressable>
+
+            <View
+              style={[
+                styles.settingsGroupDivider,
+                { backgroundColor: theme.border },
+              ]}
+            />
 
             <AnimatedPressable
-              scaleTo={0.97}
-              style={[
-                styles.signoutButton,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(239,68,68,0.08)'
-                    : '#fff5f5',
-                  borderColor: isDark
-                    ? 'rgba(239,68,68,0.25)'
-                    : '#fecaca',
-                },
-              ]}
+              scaleTo={0.99}
+              style={styles.settingsRow}
               onPress={() => {
                 trackClick('Sign Out');
                 setLogoutModal(true);
               }}
             >
-              <View style={styles.signoutIconBox}>
+              <View
+                style={[
+                  styles.settingsRowIconBox,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(239, 68, 68, 0.14)'
+                      : '#fee2e2',
+                  },
+                ]}
+              >
                 <MaterialIcons
                   name="logout"
-                  size={21}
+                  size={19}
                   color={theme.danger}
                 />
               </View>
 
-              <Text
-                style={[
-                  styles.signoutText,
-                  {
-                    color: theme.danger,
-                  },
-                ]}
-              >
-                Sign Out
-              </Text>
-            </AnimatedPressable>
-
-            <AnimatedPressable
-              scaleTo={0.97}
-              style={[
-                styles.accountActionButton,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(245, 158, 11, 0.08)'
-                    : '#fffbeb',
-                  borderColor: isDark
-                    ? 'rgba(245, 158, 11, 0.28)'
-                    : '#fde68a',
-                },
-              ]}
-              onPress={() => {
-                trackClick('Delete & Deactivate Account');
-                setShowAccountChoiceModal(true);
-              }}
-            >
-              <View style={styles.signoutIconBox}>
-                <MaterialIcons
-                  name="manage-accounts"
-                  size={20}
-                  color="#d97706"
-                />
+              <View style={styles.settingsRowTextCol}>
+                <Text style={[styles.settingsRowTitle, { color: theme.danger }]}>
+                  Sign Out
+                </Text>
+                <Text
+                  style={[
+                    styles.settingsRowSubtitle,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  Log out of this device
+                </Text>
               </View>
 
-              <Text
-                style={[
-                  styles.signoutText,
-                  {
-                    color: isDark ? '#fbbf24' : '#b45309',
-                  },
-                ]}
-              >
-                Delete / Deactivate Account
-              </Text>
+              <MaterialIcons
+                name="chevron-right"
+                size={20}
+                color={theme.textSecondary}
+              />
             </AnimatedPressable>
           </View>
         </ScrollView>
@@ -752,187 +920,169 @@ const UserSidebarScreen = ({ navigation, route }) => {
             </Animated.View>
           </Animated.View>
         </Modal>
-        {/* STEP 1: CHOOSE DEACTIVATE OR DELETE MODAL */}
+        {/* STEP 1: MANAGE ACCOUNT BOTTOM SHEET */}
         <Modal
           visible={showAccountChoiceModal}
           transparent
-          animationType="fade"
+          animationType="slide"
           statusBarTranslucent
           onRequestClose={() => setShowAccountChoiceModal(false)}
         >
-          <View
-            style={[
-              styles.modalOverlay,
-              { backgroundColor: theme.overlay },
-            ]}
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setShowAccountChoiceModal(false)}
+            style={[styles.sheetOverlay, { backgroundColor: theme.overlay }]}
           >
             <View
+              onStartShouldSetResponder={() => true}
               style={[
-                styles.modalBox,
+                styles.sheetContainer,
                 {
                   backgroundColor: theme.card,
                   borderColor: theme.border,
+                  paddingBottom: Math.max(insets.bottom, 18) + 8,
                 },
               ]}
             >
               <View
-                style={[
-                  styles.modalHeader,
-                  { borderBottomColor: theme.border },
-                ]}
+                style={[styles.sheetHandle, { backgroundColor: theme.border }]}
+              />
+
+              <Text style={[styles.sheetTitle, { color: theme.text }]}>
+                Manage Account
+              </Text>
+              <Text
+                style={[styles.sheetSubtitle, { color: theme.textSecondary }]}
               >
-                <View style={styles.modalTitleRow}>
-                  <View style={styles.warningIcon}>
-                    <MaterialIcons
-                      name="manage-accounts"
-                      size={20}
-                      color="#f59e0b"
-                    />
-                  </View>
-                  <Text style={[styles.modalTitle, { color: theme.text }]}>
-                    Account Options
-                  </Text>
-                </View>
+                Choose whether you want to temporarily deactivate your account or mark it deleted.
+              </Text>
 
-                <AnimatedPressable
-                  scaleTo={0.9}
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={[
+                  styles.choiceOptionCard,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(245, 158, 11, 0.10)'
+                      : '#fffbeb',
+                    borderColor: isDark
+                      ? 'rgba(245, 158, 11, 0.30)'
+                      : '#fde68a',
+                  },
+                ]}
+                onPress={() => {
+                  setShowAccountChoiceModal(false);
+                  setAccountActionModal('deactivate');
+                }}
+              >
+                <View
                   style={[
-                    styles.modalClose,
-                    {
-                      backgroundColor: theme.surface,
-                      borderColor: theme.border,
-                    },
-                  ]}
-                  onPress={() => setShowAccountChoiceModal(false)}
-                >
-                  <MaterialIcons
-                    name="close"
-                    size={18}
-                    color={theme.textSecondary}
-                  />
-                </AnimatedPressable>
-              </View>
-
-              <View style={styles.modalBody}>
-                <Text
-                  style={[styles.modalText, { color: theme.textSecondary }]}
-                >
-                  Choose whether you want to temporarily deactivate your account or mark it deleted:
-                </Text>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={[
-                    styles.choiceOptionCard,
+                    styles.choiceIconBox,
                     {
                       backgroundColor: isDark
-                        ? 'rgba(245, 158, 11, 0.10)'
-                        : '#fffbeb',
-                      borderColor: isDark
-                        ? 'rgba(245, 158, 11, 0.30)'
-                        : '#fde68a',
+                        ? 'rgba(245, 158, 11, 0.18)'
+                        : '#fef3c7',
                     },
                   ]}
-                  onPress={() => {
-                    setShowAccountChoiceModal(false);
-                    setAccountActionModal('deactivate');
-                  }}
                 >
-                  <View
-                    style={[
-                      styles.choiceIconBox,
-                      {
-                        backgroundColor: isDark
-                          ? 'rgba(245, 158, 11, 0.18)'
-                          : '#fef3c7',
-                      },
-                    ]}
-                  >
-                    <MaterialIcons
-                      name="pause-circle-outline"
-                      size={21}
-                      color="#d97706"
-                    />
-                  </View>
-                  <View style={styles.choiceTextCol}>
-                    <Text style={[styles.choiceTitle, { color: theme.text }]}>
-                      Deactivate Account
-                    </Text>
-                    <Text
-                      style={[
-                        styles.choiceSubtext,
-                        { color: theme.textSecondary },
-                      ]}
-                    >
-                      Pause for 30 days. Log back in within 30 days to reactivate.
-                    </Text>
-                  </View>
                   <MaterialIcons
-                    name="chevron-right"
-                    size={20}
+                    name="pause-circle-outline"
+                    size={21}
                     color="#d97706"
                   />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={[
-                    styles.choiceOptionCard,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(239, 68, 68, 0.10)'
-                        : '#fef2f2',
-                      borderColor: isDark
-                        ? 'rgba(239, 68, 68, 0.30)'
-                        : '#fecaca',
-                      marginTop: 10,
-                    },
-                  ]}
-                  onPress={() => {
-                    setShowAccountChoiceModal(false);
-                    setAccountActionModal('delete');
-                  }}
-                >
-                  <View
+                </View>
+                <View style={styles.choiceTextCol}>
+                  <Text style={[styles.choiceTitle, { color: theme.text }]}>
+                    Deactivate Account
+                  </Text>
+                  <Text
                     style={[
-                      styles.choiceIconBox,
-                      {
-                        backgroundColor: isDark
-                          ? 'rgba(239, 68, 68, 0.18)'
-                          : '#fee2e2',
-                      },
+                      styles.choiceSubtext,
+                      { color: theme.textSecondary },
                     ]}
                   >
-                    <MaterialIcons
-                      name="delete-forever"
-                      size={21}
-                      color={theme.danger}
-                    />
-                  </View>
-                  <View style={styles.choiceTextCol}>
-                    <Text
-                      style={[styles.choiceTitle, { color: theme.danger }]}
-                    >
-                      Delete Account
-                    </Text>
-                    <Text
-                      style={[
-                        styles.choiceSubtext,
-                        { color: theme.textSecondary },
-                      ]}
-                    >
-                      Marks account deleted. Contact admin to reactivate later.
-                    </Text>
-                  </View>
+                    Pause for 30 days. Log back in within 30 days to reactivate.
+                  </Text>
+                </View>
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color="#d97706"
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={[
+                  styles.choiceOptionCard,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(239, 68, 68, 0.10)'
+                      : '#fef2f2',
+                    borderColor: isDark
+                      ? 'rgba(239, 68, 68, 0.30)'
+                      : '#fecaca',
+                    marginTop: 10,
+                  },
+                ]}
+                onPress={() => {
+                  setShowAccountChoiceModal(false);
+                  setAccountActionModal('delete');
+                }}
+              >
+                <View
+                  style={[
+                    styles.choiceIconBox,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(239, 68, 68, 0.18)'
+                        : '#fee2e2',
+                    },
+                  ]}
+                >
                   <MaterialIcons
-                    name="chevron-right"
-                    size={20}
+                    name="delete-forever"
+                    size={21}
                     color={theme.danger}
                   />
-                </TouchableOpacity>
-              </View>
+                </View>
+                <View style={styles.choiceTextCol}>
+                  <Text style={[styles.choiceTitle, { color: theme.danger }]}>
+                    Delete Account
+                  </Text>
+                  <Text
+                    style={[
+                      styles.choiceSubtext,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Marks account deleted. Contact admin to reactivate later.
+                  </Text>
+                </View>
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.danger}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setShowAccountChoiceModal(false)}
+                style={[
+                  styles.sheetCancelBtn,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.sheetCancelText, { color: theme.text }]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
             </View>
-          </View>
+          </TouchableOpacity>
         </Modal>
 
         {/* STEP 2: DEACTIVATE / DELETE CONFIRMATION MODAL */}
@@ -1283,58 +1433,64 @@ const styles = StyleSheet.create({
   },
 
   // =================================================
-  // FOOTER
+  // SETTINGS GROUPED FOOTER (PREFERENCES & ACCOUNT)
   // =================================================
 
   footer: {
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingTop: 14,
+    paddingBottom: 8,
   },
 
-  // =================================================
-  // THEME
-  // =================================================
+  settingsSectionLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    marginBottom: 8,
+    paddingLeft: 4,
+  },
 
-  themeRow: {
-    minHeight: 70,
+  settingsGroupCard: {
     borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 9,
+    overflow: 'hidden',
   },
 
-  themeLeft: {
+  settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    minHeight: 58,
   },
 
-  themeIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+  settingsRowIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
+    marginRight: 12,
   },
 
-  themeIcon: {
-    fontSize: 18,
+  settingsRowTextCol: {
+    flex: 1,
+    marginRight: 8,
   },
 
-  themeTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 3,
+  settingsRowTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 
-  themeSubtitle: {
-    fontSize: 10,
+  settingsRowSubtitle: {
+    fontSize: 11,
+    marginTop: 1.5,
     fontWeight: '500',
+  },
+
+  settingsGroupDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 61,
   },
 
   // =================================================
@@ -1373,40 +1529,6 @@ const styles = StyleSheet.create({
 
   toggleCircleIcon: {
     fontSize: 11,
-  },
-
-  // =================================================
-  // SIGN OUT
-  // =================================================
-
-  signoutButton: {
-    width: '100%',
-    minHeight: 49,
-    borderRadius: 13,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-
-  signoutIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 7,
-  },
-
-  signoutIcon: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-
-  signoutText: {
-    fontSize: 13,
-    fontWeight: '800',
   },
 
   // =================================================
@@ -1536,24 +1658,12 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
 
-  accountActionButton: {
-    width: '100%',
-    minHeight: 49,
-    borderRadius: 13,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-
   choiceOptionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: 14,
-    padding: 12,
-    marginTop: 14,
+    padding: 13,
   },
 
   choiceIconBox: {
@@ -1579,6 +1689,148 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
     marginTop: 2,
+  },
+
+  // =================================================
+  // TOP PROFILE HERO CARD & COMPACT STUDY ROWS
+  // =================================================
+
+  profileHeroCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+
+  profileHeroAvatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  profileHeroAvatarImg: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+  },
+
+  profileHeroAvatarText: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+
+  profileHeroInfo: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
+  },
+
+  profileHeroName: {
+    fontSize: 15.5,
+    fontWeight: '800',
+  },
+
+  profileHeroEmail: {
+    fontSize: 12,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+
+  profileStreamPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    marginTop: 5,
+  },
+
+  profileStreamText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+
+  profileEditChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    gap: 2,
+  },
+
+  profileEditText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+
+  compactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    minHeight: 52,
+  },
+
+  flexTitle: {
+    flex: 1,
+  },
+
+  // =================================================
+  // MANAGE ACCOUNT BOTTOM SHEET
+  // =================================================
+
+  sheetOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+
+  sheetContainer: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+
+  sheetHandle: {
+    width: 42,
+    height: 4.5,
+    borderRadius: 3,
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+
+  sheetTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+
+  sheetSubtitle: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+
+  sheetCancelBtn: {
+    marginTop: 14,
+    borderRadius: 13,
+    borderWidth: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  sheetCancelText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 });
 

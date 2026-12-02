@@ -412,7 +412,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
             activeOpacity={0.8}
             onPress={() => {
               trackClick('Explore PYQs from Saved Questions');
-              navigation.navigate('PYQ');
+              navigation.navigate('UserDashboard', { screen: 'PYQ' });
             }}
           >
             <MaterialIcons
