@@ -47,6 +47,7 @@ const PYQYearCard = ({
 
   const isCompleted = safeTotal > 0 && safeSolved >= safeTotal;
   const isStarted = safeSolved > 0;
+  const isYearTitle = /^\d{4}$/.test(String(year || '').trim());
 
   const primaryLabel = isCompleted
     ? 'Review Test'
@@ -65,7 +66,7 @@ const PYQYearCard = ({
         toValue: percentage,
         duration: ANIMATION_CONFIG.duration.smooth,
         easing: ANIMATION_CONFIG.easing.easeOut,
-        useNativeDriver: false, // width interpolation
+        useNativeDriver: false,
       }).start();
     }
   }, [percentage, progressAnim, reduceMotion]);
@@ -75,15 +76,41 @@ const PYQYearCard = ({
     outputRange: ['0%', '100%'],
   });
 
+  const statusDotColor = isCompleted
+    ? '#10B981'
+    : isStarted
+    ? '#6366F1'
+    : '#64748B';
+
   return (
-    <View style={styles.cardContainer}>
-      {/* 1. TOP HEADER ROW */}
+    <View
+      style={[
+        styles.cardContainer,
+        isStarted && !isCompleted && styles.cardContainerActive,
+        isCompleted && styles.cardContainerCompleted,
+      ]}
+    >
+      {/* 1. HEADER: CATEGORY + TITLE + SOLVED STATUS */}
       <View style={styles.topRow}>
-        <View style={styles.categoryBadge}>
-          <Text style={styles.categoryBadgeText}>{categoryLabel}</Text>
+        <View style={styles.titleColumn}>
+          <View style={styles.categoryBadge}>
+            <MaterialIcons
+              name={categoryLabel === 'NEET PYQ' ? 'event-note' : 'category'}
+              size={11}
+              color="#38BDF8"
+            />
+            <Text style={styles.categoryBadgeText}>{categoryLabel}</Text>
+          </View>
+
+          <Text
+            numberOfLines={2}
+            style={[styles.yearText, !isYearTitle && styles.topicText]}
+          >
+            {year}
+          </Text>
         </View>
 
-        <View style={styles.badgeProgressContainer}>
+        <View style={styles.rightStatusCol}>
           <View
             style={[
               styles.solvedPill,
@@ -91,6 +118,9 @@ const PYQYearCard = ({
               isStarted && !isCompleted && styles.solvedPillActive,
             ]}
           >
+            <View
+              style={[styles.statusDot, { backgroundColor: statusDotColor }]}
+            />
             <Text
               style={[
                 styles.solvedPillText,
@@ -101,67 +131,69 @@ const PYQYearCard = ({
               Solved: {safeSolved}/{safeTotal}
             </Text>
           </View>
-
-          {/* Mini progress bar below pill */}
-          <View style={styles.progressBarTrack}>
-            <Animated.View
-              style={[
-                styles.progressBarFill,
-                isCompleted && styles.progressBarFillCompleted,
-                { width: animatedWidth },
-              ]}
-            />
-          </View>
+          <Text
+            style={[
+              styles.percentText,
+              isCompleted && styles.percentTextCompleted,
+              isStarted && !isCompleted && styles.percentTextActive,
+            ]}
+          >
+            {percentage}% complete
+          </Text>
         </View>
       </View>
 
-      {/* 2. BIG YEAR TEXT */}
-      <Text numberOfLines={1} style={styles.yearText}>
-        {year}
-      </Text>
+      {/* 2. FULL-WIDTH ANIMATED PROGRESS BAR */}
+      <View style={styles.progressBarTrack}>
+        <Animated.View
+          style={[
+            styles.progressBarFill,
+            isCompleted && styles.progressBarFillCompleted,
+            { width: animatedWidth },
+          ]}
+        />
+      </View>
 
-      {/* 3. STATS CAPSULE ROW */}
-      <View style={styles.statsCapsule}>
-        {/* Total */}
-        <View style={styles.statItem}>
+      {/* 3. CLEAN 3-COLUMN METRICS STRIP */}
+      <View style={styles.statsStrip}>
+        <View style={styles.statColumn}>
           <MaterialIcons
             name="help-outline"
-            size={13}
+            size={14}
             color={isDark ? '#94A3B8' : '#64748B'}
           />
           <Text style={styles.statTotalText}>Total: {safeTotal}</Text>
         </View>
 
-        <Text style={styles.statSeparator}>•</Text>
+        <View style={styles.statDivider} />
 
-        {/* Done */}
-        <View style={styles.statItem}>
-          <MaterialIcons name="check-circle" size={13} color="#10B981" />
+        <View style={styles.statColumn}>
+          <MaterialIcons name="check-circle" size={14} color="#10B981" />
           <Text style={styles.statDoneText}>Done: {safeSolved}</Text>
         </View>
 
-        <Text style={styles.statSeparator}>•</Text>
+        <View style={styles.statDivider} />
 
-        {/* Left */}
-        <View style={styles.statItem}>
-          <MaterialIcons name="hourglass-empty" size={13} color="#F59E0B" />
+        <View style={styles.statColumn}>
+          <MaterialIcons name="hourglass-empty" size={14} color="#F59E0B" />
           <Text style={styles.statLeftText}>Left: {remaining}</Text>
         </View>
       </View>
 
-      {/* 4. BOTTOM BUTTONS ROW */}
+      {/* 4. ACTION BUTTONS */}
       <View style={styles.actionsRow}>
-        {/* Primary Action Button (Start / Continue) */}
         <AnimatedPressable
           scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
-          style={styles.primaryButton}
+          style={[
+            styles.primaryButton,
+            isCompleted && styles.primaryButtonCompleted,
+          ]}
           onPress={onStart}
         >
           <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
           <MaterialIcons name="arrow-forward" size={16} color="#FFFFFF" />
         </AnimatedPressable>
 
-        {/* Secondary Reset Button (Disabled when solved === 0) */}
         <AnimatedPressable
           scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
           disabled={!isStarted || isResetting}
@@ -179,7 +211,11 @@ const PYQYearCard = ({
                 name="refresh"
                 size={15}
                 color={
-                  !isStarted ? 'rgba(148, 163, 184, 0.4)' : isDark ? '#94A3B8' : '#64748B'
+                  !isStarted
+                    ? 'rgba(148, 163, 184, 0.4)'
+                    : isDark
+                    ? '#CBD5E1'
+                    : '#475569'
                 }
               />
               <Text
@@ -205,148 +241,196 @@ const createStyles = (isDark) =>
     cardContainer: {
       backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(51, 65, 85, 0.7)' : '#E2E8F0',
-      borderRadius: 16,
-      paddingVertical: 18,
-      paddingHorizontal: 16,
-      marginBottom: 16,
+      borderColor: isDark ? 'rgba(51, 65, 85, 0.75)' : '#E2E8F0',
+      borderRadius: 18,
+      padding: 16,
+      marginBottom: 14,
       shadowColor: '#000000',
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: isDark ? 0.35 : 0.08,
-      shadowRadius: 8,
+      shadowOpacity: isDark ? 0.28 : 0.06,
+      shadowRadius: 10,
       elevation: 3,
     },
 
+    cardContainerActive: {
+      borderColor: isDark
+        ? 'rgba(99, 102, 241, 0.45)'
+        : 'rgba(99, 102, 241, 0.28)',
+    },
+
+    cardContainerCompleted: {
+      borderColor: isDark
+        ? 'rgba(16, 185, 129, 0.45)'
+        : 'rgba(16, 185, 129, 0.30)',
+    },
+
     topRow: {
-      width: '100%',
       flexDirection: 'row',
       alignItems: 'flex-start',
       justifyContent: 'space-between',
+      gap: 10,
+    },
+
+    titleColumn: {
+      flex: 1,
     },
 
     categoryBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 4,
       paddingVertical: 3,
       paddingHorizontal: 8,
-      borderRadius: 100,
-      backgroundColor: 'rgba(56, 189, 248, 0.12)',
+      borderRadius: 8,
+      backgroundColor: isDark
+        ? 'rgba(56, 189, 248, 0.12)'
+        : 'rgba(14, 165, 233, 0.10)',
+      marginBottom: 6,
     },
 
     categoryBadgeText: {
-      fontSize: 10.5,
+      fontSize: 10,
       fontWeight: '800',
-      color: '#38BDF8',
+      color: isDark ? '#38BDF8' : '#0284C7',
       letterSpacing: 0.6,
       textTransform: 'uppercase',
     },
 
-    badgeProgressContainer: {
+    yearText: {
+      fontSize: 24,
+      fontWeight: '800',
+      color: isDark ? '#F8FAFC' : '#0F172A',
+      letterSpacing: -0.3,
+    },
+
+    topicText: {
+      fontSize: 17.5,
+      lineHeight: 23,
+    },
+
+    rightStatusCol: {
       alignItems: 'flex-end',
-      minWidth: 80,
     },
 
     solvedPill: {
-      paddingVertical: 3,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingVertical: 4,
       paddingHorizontal: 9,
       borderRadius: 100,
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(148, 163, 184, 0.3)' : '#CBD5E1',
-      backgroundColor: isDark ? 'rgba(148, 163, 184, 0.08)' : '#F1F5F9',
+      borderColor: isDark ? 'rgba(148, 163, 184, 0.25)' : '#E2E8F0',
+      backgroundColor: isDark ? 'rgba(15, 23, 42, 0.65)' : '#F8FAFC',
     },
 
     solvedPillActive: {
-      borderColor: '#6366F1',
-      backgroundColor: 'rgba(99, 102, 241, 0.15)',
+      borderColor: isDark ? 'rgba(99, 102, 241, 0.5)' : '#C7D2FE',
+      backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#EEF2FF',
     },
 
     solvedPillCompleted: {
-      borderColor: '#10B981',
-      backgroundColor: 'rgba(16, 185, 129, 0.15)',
+      borderColor: isDark ? 'rgba(16, 185, 129, 0.5)' : '#A7F3D0',
+      backgroundColor: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5',
+    },
+
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
     },
 
     solvedPillText: {
-      fontSize: 10.5,
+      fontSize: 11,
       fontWeight: '700',
       color: isDark ? '#94A3B8' : '#64748B',
     },
 
     solvedPillTextActive: {
-      color: isDark ? '#A5B4FC' : '#4F46E5',
+      color: isDark ? '#A5B4FC' : '#4338CA',
     },
 
     solvedPillTextCompleted: {
       color: '#10B981',
     },
 
+    percentText: {
+      fontSize: 10.5,
+      fontWeight: '600',
+      color: isDark ? '#64748B' : '#94A3B8',
+      marginTop: 4,
+    },
+
+    percentTextActive: {
+      color: isDark ? '#A5B4FC' : '#4F46E5',
+    },
+
+    percentTextCompleted: {
+      color: '#10B981',
+    },
+
     progressBarTrack: {
-      width: 72,
-      height: 3.5,
-      backgroundColor: isDark ? '#334155' : '#E2E8F0',
-      borderRadius: 2,
-      marginTop: 5,
+      width: '100%',
+      height: 5,
+      backgroundColor: isDark ? '#0F172A' : '#E2E8F0',
+      borderRadius: 3,
+      marginTop: 12,
+      marginBottom: 12,
       overflow: 'hidden',
     },
 
     progressBarFill: {
       height: '100%',
       backgroundColor: '#6366F1',
-      borderRadius: 2,
+      borderRadius: 3,
     },
 
     progressBarFillCompleted: {
       backgroundColor: '#10B981',
     },
 
-    yearText: {
-      fontSize: 32,
-      fontWeight: '800',
-      color: '#38BDF8',
-      textAlign: 'center',
-      marginVertical: 14,
-      letterSpacing: 0.5,
+    statsStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : '#F8FAFC',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(51, 65, 85, 0.7)' : '#E2E8F0',
+      borderRadius: 12,
+      paddingVertical: 9,
+      paddingHorizontal: 10,
+      marginBottom: 14,
     },
 
-    statsCapsule: {
-      alignSelf: 'center',
-      maxWidth: '100%',
+    statColumn: {
+      flex: 1,
       flexDirection: 'row',
-      flexWrap: 'wrap',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-      borderWidth: 1,
-      borderColor: isDark ? '#334155' : '#E2E8F0',
-      borderRadius: 100,
-      paddingVertical: 6,
-      paddingHorizontal: 14,
-      marginBottom: 16,
+      gap: 5,
     },
 
-    statItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-
-    statSeparator: {
-      fontSize: 11,
-      color: isDark ? '#475569' : '#CBD5E1',
-      marginHorizontal: 8,
+    statDivider: {
+      width: 1,
+      height: 14,
+      backgroundColor: isDark ? '#334155' : '#CBD5E1',
     },
 
     statTotalText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: '600',
-      color: isDark ? '#94A3B8' : '#64748B',
+      color: isDark ? '#CBD5E1' : '#475569',
     },
 
     statDoneText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: '700',
       color: '#10B981',
     },
 
     statLeftText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: '700',
       color: '#F59E0B',
     },
@@ -360,7 +444,7 @@ const createStyles = (isDark) =>
 
     primaryButton: {
       flex: 1,
-      height: 42,
+      height: 43,
       backgroundColor: '#4F46E5',
       borderRadius: 12,
       flexDirection: 'row',
@@ -370,23 +454,28 @@ const createStyles = (isDark) =>
       paddingHorizontal: 14,
       shadowColor: '#4F46E5',
       shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.35,
+      shadowOpacity: 0.3,
       shadowRadius: 6,
       elevation: 3,
     },
 
+    primaryButtonCompleted: {
+      backgroundColor: '#059669',
+      shadowColor: '#059669',
+    },
+
     primaryButtonText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: '700',
       color: '#FFFFFF',
     },
 
     resetButton: {
-      height: 42,
+      height: 43,
       paddingHorizontal: 14,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(71, 85, 105, 0.6)' : '#CBD5E1',
+      borderColor: isDark ? 'rgba(71, 85, 105, 0.7)' : '#CBD5E1',
       backgroundColor: isDark ? 'rgba(15, 23, 42, 0.6)' : '#F8FAFC',
       flexDirection: 'row',
       alignItems: 'center',
@@ -401,7 +490,7 @@ const createStyles = (isDark) =>
     resetButtonText: {
       fontSize: 12.5,
       fontWeight: '600',
-      color: isDark ? '#94A3B8' : '#64748B',
+      color: isDark ? '#CBD5E1' : '#475569',
     },
 
     resetButtonTextDisabled: {

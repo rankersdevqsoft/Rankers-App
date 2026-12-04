@@ -21,6 +21,12 @@ export default class Result {
     this.data = response?.data?.data || response?.data;
     this.statusCode = response?.data?.statusCode;
     this.meta = response?.data?.meta;
+    if (response?.data?.total !== undefined) this.total = response.data.total;
+    if (response?.data?.page !== undefined) this.page = response.data.page;
+    if (response?.data?.limit !== undefined) this.limit = response.data.limit;
+    if (response?.data?.totalPages !== undefined) this.totalPages = response.data.totalPages;
+    if (response?.data?.hasMore !== undefined) this.hasMore = response.data.hasMore;
+    if (response?.data?.unreadCount !== undefined) this.unreadCount = response.data.unreadCount;
     return this;
   }
 

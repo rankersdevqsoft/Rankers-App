@@ -1,12 +1,15 @@
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import {
+  Animated,
   FlatList,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -14,8 +17,7 @@ import { useDispatch } from 'react-redux';
 import { API_END_POINTS } from '../api/ApiEndPonts';
 import { httpRequest } from '../redux/Action';
 import { useToast } from '../components/GlobalToast';
-import { decryptPYQPayload } from '../utils/DecryptPYQ';
-import NEETLoader from '../components/NEETLoader';
+import { PyqListSkeleton } from '../components/ScreenSkeletons';
 import PYQYearCard from '../components/PYQYearCard';
 import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
@@ -26,136 +28,182 @@ import {
   FadeInView,
   AnimatedPressable,
   ANIMATION_CONFIG,
+  useReducedMotion,
 } from '../animations';
+
+const PYQ_SUMMARY_CACHE_KEY = '@rankers_pyq_summary_v1';
 
 const PYQScreen = () => {
   const navigation = useNavigation();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const isDark = theme?.mode === 'dark';
   const styles = createStyles(isDark);
   const dispatch = useDispatch();
   const toast = useToast();
 
-  // --- API & Data States ---
+  // --- Summary States (Fast aggregated index, no 6k+ full payload download) ---
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
-  const [questions, setQuestions] = useState([]);
   const [years, setYears] = useState([]);
   const [topics, setTopics] = useState([]);
+  const [yearCounts, setYearCounts] = useState({});
+  const [topicCounts, setTopicCounts] = useState({});
 
   // --- UI States ---
   const [filterMode, setFilterMode] = useState('year'); // 'year' | 'topic'
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [segmentWidth, setSegmentWidth] = useState(0);
+  const segmentSlideAnim = useRef(new Animated.Value(0)).current;
   const [currentPage, setCurrentPage] = useState(1);
   const listRef = useRef(null);
+  const hasLoadedSummaryRef = useRef(false);
+
+  useEffect(() => {
+    const target = filterMode === 'year' ? 0 : 1;
+    if (reduceMotion) {
+      segmentSlideAnim.setValue(target);
+      return;
+    }
+    Animated.spring(segmentSlideAnim, {
+      toValue: target,
+      tension: 85,
+      friction: 11,
+      useNativeDriver: true,
+    }).start();
+  }, [filterMode, segmentSlideAnim, reduceMotion]);
 
   // --- Progress State (Synchronized with Backend MongoDB & Local Fallback) ---
   const [solvedMap, setSolvedMap] = useState({});
   const [resettingItem, setResettingItem] = useState(null);
   const [resetModalItem, setResetModalItem] = useState(null);
 
-  // --- Helpers for question counts ---
   const getQuestionCountByYear = useCallback(
-    (year) => {
-      return questions.filter((q) => q.year?.toString() === year).length;
-    },
-    [questions]
+    (yr) => yearCounts[yr] || 0,
+    [yearCounts]
   );
 
   const getQuestionCountByTopic = useCallback(
-    (topic) => {
-      return questions.filter((q) => q.topic?.toString().trim() === topic).length;
-    },
-    [questions]
+    (tp) => topicCounts[tp] || 0,
+    [topicCounts]
   );
 
-  // --- 1. Fetch & Decrypt Questions from Backend ---
+  const applySummaryData = useCallback((summaryData) => {
+    const yearList = Array.isArray(summaryData?.years) ? summaryData.years : [];
+    const topicList = Array.isArray(summaryData?.topics) ? summaryData.topics : [];
+
+    const yNames = [];
+    const yCounts = {};
+    yearList.forEach((item) => {
+      const y = String(item?.year || '').trim();
+      if (y) {
+        yNames.push(y);
+        yCounts[y] = Number(item?.count) || 0;
+      }
+    });
+    yNames.sort((a, b) => Number(b) - Number(a));
+
+    const tNames = [];
+    const tCounts = {};
+    topicList.forEach((item) => {
+      const t = String(item?.topic || '').trim();
+      if (t) {
+        tNames.push(t);
+        tCounts[t] = Number(item?.count) || 0;
+      }
+    });
+    tNames.sort((a, b) => a.localeCompare(b));
+
+    hasLoadedSummaryRef.current = yNames.length > 0 || tNames.length > 0;
+    setYears(yNames);
+    setTopics(tNames);
+    setYearCounts(yCounts);
+    setTopicCounts(tCounts);
+  }, []);
+
+  // --- 1. Fetch Lightweight PYQ Summary (years & topics + counts in <50ms) ---
   const fetchQuestions = useCallback(() => {
-    setLoading(true);
+    if (!hasLoadedSummaryRef.current) {
+      setLoading(true);
+    }
     setHasError(false);
 
     dispatch(
       httpRequest({
-        key: API_END_POINTS.getUserAllPYQ.KEY,
-        onSuccess: async (res) => {
-          let data = [];
-
-          if (res?.data?.payload && res?.data?.iv && res?.data?.tag) {
-            try {
-              data = await decryptPYQPayload(res.data);
-            } catch (err) {
-              console.log('❌ PYQ DECRYPT ERROR:', err?.message);
-              toast.error('Unable to decrypt questions. Please try again.');
-              setLoading(false);
-              setHasError(true);
-              return;
-            }
-          } else if (Array.isArray(res?.data)) {
-            data = res.data;
-          }
-
-          setQuestions(data);
-
-          const uniqueYears = [
-            ...new Set(data.map((q) => q.year?.toString()).filter(Boolean)),
-          ].sort((a, b) => Number(b) - Number(a));
-          setYears(uniqueYears);
-
-          const uniqueTopics = [
-            ...new Set(
-              data.map((q) => q.topic?.toString().trim()).filter(Boolean)
-            ),
-          ].sort((a, b) => a.localeCompare(b));
-          setTopics(uniqueTopics);
-
+        key: API_END_POINTS.getPyqSummary.KEY,
+        skipReduxStore: true,
+        onSuccess: (res) => {
+          const summaryData = res?.data || {};
+          applySummaryData(summaryData);
+          AsyncStorage.setItem(
+            PYQ_SUMMARY_CACHE_KEY,
+            JSON.stringify(summaryData)
+          ).catch(() => {});
           setLoading(false);
         },
         onError: () => {
-          toast.error('Failed to load questions. Please try again later.');
+          if (!hasLoadedSummaryRef.current) {
+            toast.error('Failed to load questions. Please try again later.');
+            setHasError(true);
+          }
           setLoading(false);
-          setHasError(true);
         },
       })
     );
-  }, [dispatch, toast]);
+  }, [dispatch, toast, applySummaryData]);
 
+  // Hydrate instant cache on mount + refresh from network in parallel
   useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem(PYQ_SUMMARY_CACHE_KEY)
+      .then((cached) => {
+        if (!mounted || !cached) return;
+        const parsed = JSON.parse(cached);
+        if (parsed && (parsed.years?.length || parsed.topics?.length)) {
+          applySummaryData(parsed);
+          setLoading(false);
+        }
+      })
+      .catch(() => {});
+
     fetchQuestions();
-  }, [fetchQuestions]);
+    return () => {
+      mounted = false;
+    };
+  }, [applySummaryData, fetchQuestions]);
 
   // --- 2. Load Solved Progress Map ---
   const loadSolvedMap = useCallback(() => {
-    if (questions.length === 0) return;
+    if (years.length === 0 && topics.length === 0) return;
 
     dispatch(
       httpRequest({
         key: API_END_POINTS.getAllPyqProgress.KEY,
+        skipReduxStore: true,
         onSuccess: async (res) => {
           const beStats = res?.data || {};
           const map = {};
 
           for (const yr of years) {
             const key = `year_${yr}`;
-            const total = getQuestionCountByYear(yr);
+            const total = yearCounts[yr] || 0;
             const beItem = beStats[key];
-            const localSolved = await getSolvedCount('year', yr, total);
             const solved = beItem
               ? Math.min(Number(beItem.solved) || 0, total)
-              : localSolved;
-            const remaining = Math.max(0, total - solved);
-            map[key] = { solved, remaining, total };
+              : await getSolvedCount('year', yr, total);
+            map[key] = { solved, remaining: Math.max(0, total - solved), total };
           }
 
           for (const tp of topics) {
             const key = `topic_${tp}`;
-            const total = getQuestionCountByTopic(tp);
+            const total = topicCounts[tp] || 0;
             const beItem = beStats[key];
-            const localSolved = await getSolvedCount('topic', tp, total);
             const solved = beItem
               ? Math.min(Number(beItem.solved) || 0, total)
-              : localSolved;
-            const remaining = Math.max(0, total - solved);
-            map[key] = { solved, remaining, total };
+              : await getSolvedCount('topic', tp, total);
+            map[key] = { solved, remaining: Math.max(0, total - solved), total };
           }
 
           setSolvedMap(map);
@@ -164,7 +212,7 @@ const PYQScreen = () => {
           // Offline / LocalStorage Cache Fallback
           const map = {};
           for (const yr of years) {
-            const total = getQuestionCountByYear(yr);
+            const total = yearCounts[yr] || 0;
             const solved = await getSolvedCount('year', yr, total);
             map[`year_${yr}`] = {
               solved,
@@ -173,7 +221,7 @@ const PYQScreen = () => {
             };
           }
           for (const tp of topics) {
-            const total = getQuestionCountByTopic(tp);
+            const total = topicCounts[tp] || 0;
             const solved = await getSolvedCount('topic', tp, total);
             map[`topic_${tp}`] = {
               solved,
@@ -185,20 +233,20 @@ const PYQScreen = () => {
         },
       })
     );
-  }, [dispatch, questions.length, years, topics, getQuestionCountByYear, getQuestionCountByTopic]);
+  }, [dispatch, years, topics, yearCounts, topicCounts]);
 
   useEffect(() => {
-    if (questions.length > 0) {
+    if (years.length > 0 || topics.length > 0) {
       loadSolvedMap();
     }
-  }, [questions, years, topics, loadSolvedMap]);
+  }, [years, topics, loadSolvedMap]);
 
   useFocusEffect(
     useCallback(() => {
-      if (questions.length > 0) {
+      if (years.length > 0 || topics.length > 0) {
         loadSolvedMap();
       }
-    }, [questions.length, loadSolvedMap])
+    }, [years.length, topics.length, loadSolvedMap])
   );
 
   // --- Filtered items by search query ---
@@ -330,11 +378,11 @@ const PYQScreen = () => {
     if (index < 8) {
       return (
         <SlideInView
-          key={`${item}-${index}`}
+          key={`${filterMode}-${currentPage}-${item}`}
           from="bottom"
-          distance={12}
-          delay={index * 50}
-          duration={ANIMATION_CONFIG.duration.quick}
+          distance={14}
+          delay={index * 55}
+          duration={ANIMATION_CONFIG.duration.normal}
         >
           {cardElement}
         </SlideInView>
@@ -343,6 +391,11 @@ const PYQScreen = () => {
 
     return cardElement;
   };
+
+  const tabTrackWidth = segmentWidth > 8 ? (segmentWidth - 8) / 2 : 0;
+  const activeCountLabel = !loading
+    ? `${totalItems} ${filterMode === 'year' ? 'Years' : 'Topics'}`
+    : '';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -363,31 +416,54 @@ const PYQScreen = () => {
                 />
               </AnimatedPressable>
 
-              <View style={styles.mainTitleRow}>
-                <MaterialIcons
-                  name="menu-book"
-                  size={24}
-                  color={isDark ? '#F8FAFC' : '#0F172A'}
-                />
+              <View style={styles.headerTitleBlock}>
                 <Text style={styles.title}>Previous Year Questions</Text>
+                <Text numberOfLines={1} style={styles.subtitle}>
+                  Practice NEET papers by year or topic
+                </Text>
               </View>
 
-              <View style={styles.headerSpacer} />
+              {activeCountLabel ? (
+                <View style={styles.countChip}>
+                  <Text style={styles.countChipText}>{activeCountLabel}</Text>
+                </View>
+              ) : (
+                <View style={styles.headerSpacer} />
+              )}
             </View>
-
-            <Text style={styles.subtitle}>
-              Choose your preferred structural method to initialize mock test evaluations
-            </Text>
           </View>
         </SlideInView>
 
-        {/* CONTROLS (Year-Wise / Topic-Wise Switch & Search) */}
+        {/* CONTROLS (Animated Sliding Segmented Control & Search) */}
         <SlideInView from="bottom" distance={10} delay={60}>
           <View style={styles.controlsContainer}>
-            <View style={styles.modeCapsule}>
+            <View
+              style={styles.modeCapsule}
+              onLayout={(e) => setSegmentWidth(e.nativeEvent.layout.width)}
+            >
+              {tabTrackWidth > 0 && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.modeActiveIndicator,
+                    {
+                      width: tabTrackWidth,
+                      transform: [
+                        {
+                          translateX: segmentSlideAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0, tabTrackWidth],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              )}
+
               <AnimatedPressable
-                scaleTo={0.96}
-                style={[styles.modeButton, filterMode === 'year' && styles.activeModeButton]}
+                scaleTo={0.97}
+                style={styles.modeButton}
                 onPress={() => handleFilterMode('year')}
               >
                 <MaterialIcons
@@ -396,15 +472,18 @@ const PYQScreen = () => {
                   color={filterMode === 'year' ? '#FFFFFF' : '#94A3B8'}
                 />
                 <Text
-                  style={[styles.modeText, filterMode === 'year' && styles.activeModeText]}
+                  style={[
+                    styles.modeText,
+                    filterMode === 'year' && styles.activeModeText,
+                  ]}
                 >
                   Year-Wise
                 </Text>
               </AnimatedPressable>
 
               <AnimatedPressable
-                scaleTo={0.96}
-                style={[styles.modeButton, filterMode === 'topic' && styles.activeModeButton]}
+                scaleTo={0.97}
+                style={styles.modeButton}
                 onPress={() => handleFilterMode('topic')}
               >
                 <MaterialIcons
@@ -413,20 +492,36 @@ const PYQScreen = () => {
                   color={filterMode === 'topic' ? '#FFFFFF' : '#94A3B8'}
                 />
                 <Text
-                  style={[styles.modeText, filterMode === 'topic' && styles.activeModeText]}
+                  style={[
+                    styles.modeText,
+                    filterMode === 'topic' && styles.activeModeText,
+                  ]}
                 >
                   Topic-Wise
                 </Text>
               </AnimatedPressable>
             </View>
 
-            <View style={styles.searchContainer}>
-              <MaterialIcons name="search" size={20} color="#64748B" />
+            <View
+              style={[
+                styles.searchContainer,
+                isSearchFocused && styles.searchContainerFocused,
+              ]}
+            >
+              <MaterialIcons
+                name="search"
+                size={20}
+                color={isSearchFocused ? '#6366F1' : '#64748B'}
+              />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
                 placeholder={
-                  filterMode === 'year' ? 'Search exam year...' : 'Search syllabus topic...'
+                  filterMode === 'year'
+                    ? 'Search exam year...'
+                    : 'Search syllabus topic...'
                 }
                 placeholderTextColor="#94A3B8"
                 style={styles.searchInput}
@@ -446,9 +541,7 @@ const PYQScreen = () => {
 
         {/* MAIN CONTENT AREA */}
         {loading ? (
-          <FadeInView style={styles.centerFill}>
-            <NEETLoader loadingText="Syncing Medical PYQ Index..." />
-          </FadeInView>
+          <PyqListSkeleton />
         ) : hasError ? (
           <FadeInView style={styles.emptyContainer}>
             <MaterialIcons name="error-outline" size={48} color="#EF4444" />
@@ -485,10 +578,17 @@ const PYQScreen = () => {
           <FlatList
             ref={listRef}
             data={paginatedItems}
-            keyExtractor={(item) => String(item)}
+            keyExtractor={(item) => `${filterMode}-${item}`}
             renderItem={renderCard}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: Math.max(insets.bottom, 16) + 120 },
+            ]}
             ListFooterComponent={
               totalItems > ITEMS_PER_PAGE ? (
                 <Pagination
@@ -543,10 +643,9 @@ const createStyles = (isDark) =>
     },
 
     header: {
-      paddingTop: 16,
-      paddingBottom: 16,
+      paddingTop: 12,
+      paddingBottom: 12,
       paddingHorizontal: 16,
-      alignItems: 'center',
     },
 
     headerTopRow: {
@@ -554,8 +653,7 @@ const createStyles = (isDark) =>
       minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 8,
+      gap: 10,
     },
 
     mainBackButton: {
@@ -569,11 +667,8 @@ const createStyles = (isDark) =>
       justifyContent: 'center',
     },
 
-    mainTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
+    headerTitleBlock: {
+      flex: 1,
     },
 
     headerSpacer: {
@@ -581,49 +676,73 @@ const createStyles = (isDark) =>
     },
 
     title: {
-      fontSize: 20,
+      fontSize: 18,
       fontWeight: '800',
       color: isDark ? '#F8FAFC' : '#0F172A',
-      textAlign: 'center',
+      letterSpacing: -0.2,
     },
 
     subtitle: {
-      marginTop: 4,
-      fontSize: 12,
-      lineHeight: 18,
+      marginTop: 2,
+      fontSize: 11.5,
       color: isDark ? '#94A3B8' : '#64748B',
-      textAlign: 'center',
-      maxWidth: 340,
+    },
+
+    countChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#E0E7FF',
+      backgroundColor: isDark ? 'rgba(99, 102, 241, 0.14)' : '#EEF2FF',
+    },
+
+    countChipText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: isDark ? '#A5B4FC' : '#4F46E5',
     },
 
     controlsContainer: {
       paddingHorizontal: 16,
-      marginBottom: 16,
+      marginBottom: 14,
     },
 
     modeCapsule: {
-      alignSelf: 'center',
+      width: '100%',
       flexDirection: 'row',
+      position: 'relative',
       backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
       borderWidth: 1,
       borderColor: isDark ? '#334155' : '#E2E8F0',
-      borderRadius: 100,
+      borderRadius: 14,
       padding: 4,
-      marginBottom: 12,
+      marginBottom: 10,
+    },
+
+    modeActiveIndicator: {
+      position: 'absolute',
+      top: 4,
+      left: 4,
+      bottom: 4,
+      borderRadius: 10,
+      backgroundColor: '#4F46E5',
+      shadowColor: '#4F46E5',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.28,
+      shadowRadius: 5,
+      elevation: 2,
     },
 
     modeButton: {
+      flex: 1,
       height: 36,
-      paddingHorizontal: 16,
-      borderRadius: 100,
+      borderRadius: 10,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
-    },
-
-    activeModeButton: {
-      backgroundColor: '#4F46E5',
+      zIndex: 1,
     },
 
     modeText: {
@@ -637,15 +756,19 @@ const createStyles = (isDark) =>
     },
 
     searchContainer: {
-      height: 46,
+      height: 45,
       width: '100%',
       backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
       borderWidth: 1,
       borderColor: isDark ? '#334155' : '#E2E8F0',
-      borderRadius: 12,
+      borderRadius: 13,
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 12,
+    },
+
+    searchContainerFocused: {
+      borderColor: '#6366F1',
     },
 
     searchInput: {

@@ -44,12 +44,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     return true
   }
 
-  // MARK: - Screen Recording & Privacy Protection
+  // MARK: - Screen Recording, Screenshot & Privacy Protection
 
+  private var secureTextField: UITextField?
+  private var isWindowSecured = false
   private var screenRecordingShieldView: UIView?
   private var privacyBlurView: UIVisualEffectView?
 
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
   private func setupSecurityProtections() {
+    enableSecureWindowProtection()
+
     NotificationCenter.default.addObserver(
       self,
       selector: #selector(screenCaptureChanged),
@@ -67,14 +75,65 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     checkScreenCapture()
   }
 
+  /// Embeds the app's UIWindow layer inside a secure UITextField canvas layer so that
+  /// iOS screenshots, screen recordings, and AirPlay/mirroring capture only a blank screen.
+  private func enableSecureWindowProtection() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self,
+            !self.isWindowSecured,
+            let window = self.window,
+            let superlayer = window.layer.superlayer else { return }
+
+      let field = UITextField(frame: window.bounds)
+      field.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      field.isSecureTextEntry = true
+      field.isUserInteractionEnabled = false
+      field.backgroundColor = .clear
+      field.layer.masksToBounds = false
+
+      window.addSubview(field)
+      field.layoutIfNeeded()
+
+      let canvasLayer: CALayer? = field.subviews.first(where: {
+        let className = String(describing: type(of: $0))
+        return className.contains("CanvasView") || className.contains("TextLayoutCanvas")
+      })?.layer ?? {
+        if #available(iOS 17.0, *) {
+          return field.layer.sublayers?.last
+        } else {
+          return field.layer.sublayers?.first
+        }
+      }()
+
+      guard let secureContainerLayer = canvasLayer else {
+        field.removeFromSuperview()
+        return
+      }
+
+      secureContainerLayer.masksToBounds = false
+      field.removeFromSuperview()
+      superlayer.addSublayer(field.layer)
+      secureContainerLayer.addSublayer(window.layer)
+
+      self.secureTextField = field
+      self.isWindowSecured = true
+    }
+  }
+
   @objc private func screenCaptureChanged() {
     checkScreenCapture()
   }
 
   private func checkScreenCapture() {
-    let isCaptured = UIScreen.main.isCaptured
     DispatchQueue.main.async { [weak self] in
       guard let self = self, let window = self.window else { return }
+      let isCaptured: Bool
+      if let sceneScreen = window.windowScene?.screen {
+        isCaptured = sceneScreen.isCaptured
+      } else {
+        isCaptured = UIScreen.main.isCaptured
+      }
+
       if isCaptured {
         self.showScreenRecordingShield(on: window)
       } else {
@@ -84,7 +143,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
   }
 
   private func showScreenRecordingShield(on window: UIWindow) {
-    if screenRecordingShieldView != nil { return }
+    if screenRecordingShieldView != nil {
+      screenRecordingShieldView?.frame = window.bounds
+      window.bringSubviewToFront(screenRecordingShieldView!)
+      return
+    }
 
     let shieldView = UIView(frame: window.bounds)
     shieldView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -139,9 +202,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
   @objc private func userDidTakeScreenshot() {
     DispatchQueue.main.async { [weak self] in
       guard let topVC = self?.topMostViewController() else { return }
+      if topVC is UIAlertController { return }
       let alert = UIAlertController(
         title: "Screenshot Restricted",
-        message: "Screenshots are restricted on Rankers App to protect proprietary study materials.",
+        message: "Screenshots are disabled on Rankers App to protect proprietary study materials.",
         preferredStyle: .alert
       )
       alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
@@ -162,7 +226,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
 
   func applicationWillResignActive(_ application: UIApplication) {
     guard let window = self.window, privacyBlurView == nil else { return }
-    let blurEffect = UIBlurEffect(style: .dark)
+    let blurStyle: UIBlurEffect.Style
+    if #available(iOS 13.0, *) {
+      blurStyle = .systemUltraThinMaterialDark
+    } else {
+      blurStyle = .dark
+    }
+    let blurEffect = UIBlurEffect(style: blurStyle)
     let blurView = UIVisualEffectView(effect: blurEffect)
     blurView.frame = window.bounds
     blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -173,6 +243,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
   func applicationDidBecomeActive(_ application: UIApplication) {
     privacyBlurView?.removeFromSuperview()
     privacyBlurView = nil
+    if !isWindowSecured {
+      enableSecureWindowProtection()
+    } else if let window = self.window {
+      secureTextField?.frame = window.bounds
+    }
     checkScreenCapture()
   }
 

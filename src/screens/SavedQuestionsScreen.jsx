@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -18,7 +19,7 @@ import { API_END_POINTS } from '../api/ApiEndPonts';
 import { httpRequest } from '../redux/Action';
 import { useToast } from '../components/GlobalToast';
 import { useTheme } from '../context/ThemeContext';
-import NEETLoader from '../components/NEETLoader';
+import { SavedQuestionsSkeleton } from '../components/ScreenSkeletons';
 import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import ReportQuestionSheet from '../components/ReportQuestionSheet';
@@ -65,6 +66,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
       dispatch(
         httpRequest({
           key: API_END_POINTS.getUserSavedQuestions.KEY,
+          skipReduxStore: true,
           onSuccess: (res) => {
             const list = res?.data?.data || res?.data || [];
             if (Array.isArray(list)) {
@@ -706,9 +708,7 @@ const SavedQuestionsScreen = ({ navigation }) => {
   if (loading && !refreshing) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-        <View style={styles.loaderContainer}>
-          <NEETLoader loadingText="Loading saved questions..." />
-        </View>
+        <SavedQuestionsSkeleton />
       </SafeAreaView>
     );
   }
@@ -738,6 +738,10 @@ const SavedQuestionsScreen = ({ navigation }) => {
           }
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

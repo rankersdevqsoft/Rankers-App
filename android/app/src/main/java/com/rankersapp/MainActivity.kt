@@ -1,5 +1,6 @@
 package com.rankersapp
 
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import com.facebook.react.ReactActivity
@@ -11,11 +12,30 @@ class MainActivity : ReactActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    // Prevent screenshots, screen recordings, and recent app thumbnails
+    applySecurityFlags()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    applySecurityFlags()
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) {
+      applySecurityFlags()
+    }
+  }
+
+  private fun applySecurityFlags() {
+    // Prevent screenshots, screen recordings, casting, and recent app thumbnails
     window.setFlags(
       WindowManager.LayoutParams.FLAG_SECURE,
       WindowManager.LayoutParams.FLAG_SECURE
     )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      setRecentsScreenshotEnabled(false)
+    }
   }
 
   /**

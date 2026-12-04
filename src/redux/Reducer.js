@@ -84,7 +84,10 @@ const reducer = (state = initialState, action) => {
     }
 
     case GET_DATA_FROM_SERVER_API_CALL_SUCCESS: {
-      const isUserMe = action.payload?.existing_payload?.key === "userGetMe";
+      const existingPayload = action.payload?.existing_payload || {};
+      const key = existingPayload?.key;
+      const isUserMe = key === "userGetMe";
+      const shouldSkipStore = Boolean(existingPayload?.skipReduxStore);
       return {
         ...state,
         loading: false,
@@ -97,12 +100,16 @@ const reducer = (state = initialState, action) => {
         isError: false,
         globalLoading: false,
         globleMessage: "",
-        [action.payload.existing_payload?.key]: {
-          loading: false,
-          inError: false,
-          response: action.payload.server_res,
-          error: {},
-        },
+        ...(key && !shouldSkipStore
+          ? {
+              [key]: {
+                loading: false,
+                inError: false,
+                response: action.payload.server_res,
+                error: {},
+              },
+            }
+          : {}),
       };
     }
 

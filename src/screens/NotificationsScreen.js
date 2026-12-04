@@ -1,19 +1,20 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
+  FlatList,
+  Modal,
+  Platform,
+  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  ScrollView,
-  RefreshControl,
-  ActivityIndicator,
-  Modal,
 } from 'react-native';
 
 import { useDispatch } from 'react-redux';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { NotificationsSkeleton } from '../components/ScreenSkeletons';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import isToday from 'dayjs/plugin/isToday';
@@ -27,6 +28,8 @@ dayjs.extend(relativeTime);
 dayjs.extend(isToday);
 dayjs.extend(isYesterday);
 
+const INITIAL_BATCH = 20;
+
 const NotificationsScreen = ({ navigation }) => {
   const { theme } = useTheme();
   const dispatch = useDispatch();
@@ -35,6 +38,7 @@ const NotificationsScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH);
 
   // =====================================================
   // FETCH
@@ -47,8 +51,10 @@ const NotificationsScreen = ({ navigation }) => {
     dispatch(
       httpRequest({
         key: API_END_POINTS.getUserNotifications.KEY,
+        skipReduxStore: true,
         onSuccess: (res) => {
           setNotifications(res?.data || []);
+          setVisibleCount(INITIAL_BATCH);
           setLoading(false);
           setRefreshing(false);
         },
@@ -190,14 +196,68 @@ const NotificationsScreen = ({ navigation }) => {
   const unreadCount = notifications.filter((item) => !item.isRead).length;
 
   // =====================================================
-  // DATE GROUPING (replaces the old string-matching on `time`)
+  // DATE GROUPING + VIRTUALIZED FEED ROWS
   // =====================================================
 
-  const todayList = notifications.filter((item) => dayjs(item.createdAt).isToday());
-  const yesterdayList = notifications.filter((item) => dayjs(item.createdAt).isYesterday());
-  const earlierList = notifications.filter(
-    (item) => !dayjs(item.createdAt).isToday() && !dayjs(item.createdAt).isYesterday()
+  const allNotificationRows = useMemo(() => {
+    const todayList = [];
+    const yesterdayList = [];
+    const earlierList = [];
+
+    for (let i = 0; i < notifications.length; i += 1) {
+      const item = notifications[i];
+      const d = dayjs(item.createdAt);
+      if (d.isToday()) {
+        todayList.push(item);
+      } else if (d.isYesterday()) {
+        yesterdayList.push(item);
+      } else {
+        earlierList.push(item);
+      }
+    }
+
+    const rows = [];
+    if (todayList.length > 0) {
+      rows.push({ id: 'header_today', rowType: 'header', title: 'TODAY', isFirst: true });
+      todayList.forEach((item, idx) =>
+        rows.push({ id: String(item._id || `today_${idx}`), rowType: 'item', item })
+      );
+    }
+    if (yesterdayList.length > 0) {
+      rows.push({
+        id: 'header_yesterday',
+        rowType: 'header',
+        title: 'YESTERDAY',
+        isFirst: rows.length === 0,
+      });
+      yesterdayList.forEach((item, idx) =>
+        rows.push({ id: String(item._id || `yesterday_${idx}`), rowType: 'item', item })
+      );
+    }
+    if (earlierList.length > 0) {
+      rows.push({
+        id: 'header_earlier',
+        rowType: 'header',
+        title: 'EARLIER',
+        isFirst: rows.length === 0,
+      });
+      earlierList.forEach((item, idx) =>
+        rows.push({ id: String(item._id || `earlier_${idx}`), rowType: 'item', item })
+      );
+    }
+    return rows;
+  }, [notifications]);
+
+  const visibleNotificationRows = useMemo(
+    () => allNotificationRows.slice(0, visibleCount),
+    [allNotificationRows, visibleCount]
   );
+
+  const handleLoadMoreNotifications = useCallback(() => {
+    if (visibleCount < allNotificationRows.length) {
+      setVisibleCount((prev) => prev + INITIAL_BATCH);
+    }
+  }, [visibleCount, allNotificationRows.length]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -244,13 +304,19 @@ const NotificationsScreen = ({ navigation }) => {
        
       </View>
       {loading ? (
-        <View style={styles.emptyContainer}>
-          <ActivityIndicator size="large" color={theme.primary} />
-        </View>
+        <NotificationsSkeleton />
       ) : (
-        <ScrollView
+        <FlatList
+          data={visibleNotificationRows}
+          keyExtractor={(row) => row.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+          onEndReached={handleLoadMoreNotifications}
+          onEndReachedThreshold={0.4}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -258,8 +324,7 @@ const NotificationsScreen = ({ navigation }) => {
               tintColor={theme.primary}
             />
           }
-        >
-          {notifications.length === 0 ? (
+          ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <View style={[styles.emptyIcon, { backgroundColor: theme.primaryLight }]}>
                 <MaterialIcons name="notifications-none" size={42} color={theme.primary} />
@@ -271,59 +336,31 @@ const NotificationsScreen = ({ navigation }) => {
                 You don't have any notifications right now.
               </Text>
             </View>
-          ) : (
-            <>
-              {todayList.length > 0 && (
-                <>
-                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>TODAY</Text>
-                  {todayList.map((item) => (
-                    <NotificationCard
-                      key={item._id}
-                      item={item}
-                      theme={theme}
-                      icon={getNotificationIcon(item.type)}
-                      onPress={() => handleNotificationPress(item)}
-                    />
-                  ))}
-                </>
-              )}
-
-              {yesterdayList.length > 0 && (
-                <>
-                  <Text style={[styles.sectionTitle, styles.earlierTitle, { color: theme.textSecondary }]}>
-                    YESTERDAY
-                  </Text>
-                  {yesterdayList.map((item) => (
-                    <NotificationCard
-                      key={item._id}
-                      item={item}
-                      theme={theme}
-                      icon={getNotificationIcon(item.type)}
-                      onPress={() => handleNotificationPress(item)}
-                    />
-                  ))}
-                </>
-              )}
-
-              {earlierList.length > 0 && (
-                <>
-                  <Text style={[styles.sectionTitle, styles.earlierTitle, { color: theme.textSecondary }]}>
-                    EARLIER
-                  </Text>
-                  {earlierList.map((item) => (
-                    <NotificationCard
-                      key={item._id}
-                      item={item}
-                      theme={theme}
-                      icon={getNotificationIcon(item.type)}
-                      onPress={() => handleNotificationPress(item)}
-                    />
-                  ))}
-                </>
-              )}
-            </>
-          )}
-        </ScrollView>
+          }
+          renderItem={({ item: row }) => {
+            if (row.rowType === 'header') {
+              return (
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    !row.isFirst && styles.earlierTitle,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  {row.title}
+                </Text>
+              );
+            }
+            return (
+              <NotificationCard
+                item={row.item}
+                theme={theme}
+                icon={getNotificationIcon(row.item.type)}
+                onPress={() => handleNotificationPress(row.item)}
+              />
+            );
+          }}
+        />
       )}
 
       {/* =====================================================

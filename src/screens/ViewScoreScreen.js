@@ -5,7 +5,7 @@ import {
   BackHandler,
   FlatList,
   Modal,
-  ScrollView,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -18,7 +18,10 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useDispatch } from 'react-redux';
 import { httpRequest } from '../redux/Action';
 import { API_END_POINTS } from '../api/ApiEndPonts';
-import NEETLoader from '../components/NEETLoader';
+import {
+  ViewScoreDetailSkeleton,
+  ViewScoreListSkeleton,
+} from '../components/ScreenSkeletons';
 import Pagination from '../components/Pagination';
 import ReportQuestionSheet from '../components/ReportQuestionSheet';
 import { useToast } from '../components/GlobalToast';
@@ -83,6 +86,7 @@ const ViewScoreScreen = () => {
         httpRequest({
           key: API_END_POINTS.getMyPyqResults.KEY,
           silent,
+          skipReduxStore: true,
           onSuccess: (res) => {
             const list = Array.isArray(res?.data) ? res.data : [];
             setTestList(list);
@@ -105,6 +109,7 @@ const ViewScoreScreen = () => {
         httpRequest({
           key: API_END_POINTS.getAllPyqProgress.KEY,
           silent: true,
+          skipReduxStore: true,
           onSuccess: (res) => {
             const stats = res?.data || {};
             const inProg = Object.values(stats).filter(
@@ -239,6 +244,7 @@ const ViewScoreScreen = () => {
       httpRequest({
         key: API_END_POINTS.getPyqResultById.KEY,
         params: { id: test._id },
+        skipReduxStore: true,
         onSuccess: (res) => {
           setDetailData(res?.data || null);
           setDetailLoading(false);
@@ -839,14 +845,7 @@ const ViewScoreScreen = () => {
 
   const renderListEmpty = () => {
     if (listLoading) {
-      return (
-        <View style={styles.centerCard}>
-          <NEETLoader
-            inline
-            loadingText="Loading your test records..."
-          />
-        </View>
-      );
+      return <ViewScoreListSkeleton />;
     }
 
     if (listError) {
@@ -915,6 +914,10 @@ const ViewScoreScreen = () => {
             }
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContainer}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
             ListHeaderComponent={renderListHeader()}
             ListFooterComponent={
               !listLoading && !listError && totalItems > ITEMS_PER_PAGE ? (
@@ -946,234 +949,242 @@ const ViewScoreScreen = () => {
 
   const activeTest = detailData || selectedTest;
 
+  const detailAnswers =
+    !detailLoading && !detailError && Array.isArray(detailData?.answers)
+      ? detailData.answers
+      : [];
+
+  const renderDetailHeader = () => (
+    <>
+      {/* BACK TO ALL TESTS BUTTON */}
+      <AnimatedPressable
+        scaleTo={0.96}
+        onPress={handleBackToList}
+        style={styles.backButton}
+      >
+        <MaterialIcons name="arrow-back" size={16} color={theme.text} />
+        <Text style={styles.backButtonText}>Back to All Tests</Text>
+      </AnimatedPressable>
+
+      {/* HEADER BANNER */}
+      <SlideInView from="top" distance={12} duration={300}>
+        <View style={styles.headerBanner}>
+          <View style={styles.detailBadge}>
+            <Text style={styles.detailBadgeText}>
+              {activeTest.year ? `PYQ ${activeTest.year}` : 'Topic Practice'}
+            </Text>
+          </View>
+          <Text style={styles.detailTitle}>
+            {getSessionLabel(activeTest)}
+          </Text>
+          <Text style={styles.detailMeta}>
+            Date Taken:{' '}
+            <Text style={styles.boldText}>
+              {formatDate(activeTest.createdAt)}
+            </Text>
+            {activeTest.timeTakenSeconds != null && (
+              <Text>
+                {' '}
+                · Time Taken:{' '}
+                <Text style={styles.boldText}>
+                  {Math.round(activeTest.timeTakenSeconds / 60)} min
+                </Text>
+              </Text>
+            )}
+          </Text>
+        </View>
+      </SlideInView>
+
+      {/* SCORE SUMMARY */}
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Total Score</Text>
+          <Text style={styles.totalScore}>
+            {activeTest.score}
+            <Text style={styles.totalQuestions}>
+              {' '}
+              / {activeTest.totalQuestions}
+            </Text>
+          </Text>
+          <View style={styles.percentageBadge}>
+            <Text style={styles.percentageBadgeText}>
+              {activeTest.percentage}% Score
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Accuracy Stats</Text>
+          <View style={styles.statRow}>
+            <Text style={styles.correctLabel}>Correct:</Text>
+            <Text style={styles.statValue}>{activeTest.correctCount} Qs</Text>
+          </View>
+          <View style={styles.statRow}>
+            <Text style={styles.incorrectLabel}>Incorrect:</Text>
+            <Text style={styles.statValue}>{activeTest.wrongCount} Qs</Text>
+          </View>
+          <View style={styles.statRow}>
+            <Text style={styles.unattemptedLabel}>Unattempted:</Text>
+            <Text style={styles.statValue}>
+              {activeTest.unattemptedCount} Qs
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* PROGRESS BAR */}
+      <View style={styles.progressCard}>
+        <View style={styles.progressHeader}>
+          <Text style={styles.progressTitle}>Overall Percentage</Text>
+          <Text style={styles.progressPercentage}>
+            {activeTest.percentage}%
+          </Text>
+        </View>
+        <View style={styles.progressTrack}>
+          <View
+            style={[
+              styles.progressFill,
+              activeTest.percentage >= 50
+                ? styles.progressFillSuccess
+                : styles.progressFillDanger,
+              {
+                width: `${Math.min(
+                  100,
+                  Math.max(0, Number(activeTest.percentage) || 0),
+                )}%`,
+              },
+            ]}
+          />
+        </View>
+      </View>
+
+      {/* QUESTION-WISE REVIEW HEADER & STATES */}
+      <View style={[styles.reviewCard, { marginBottom: 12 }]}>
+        <Text style={[styles.reviewTitle, detailAnswers.length > 0 && { marginBottom: 0 }]}>
+          Question-wise Review
+        </Text>
+
+        {detailLoading && (
+          <View style={{ marginTop: 14 }}>
+            <ViewScoreDetailSkeleton />
+          </View>
+        )}
+
+        {!detailLoading && detailError && (
+          <View style={[styles.loadingDetails, { marginTop: 14 }]}>
+            <Text style={styles.loadingText}>
+              Could not load question-wise details right now.
+            </Text>
+          </View>
+        )}
+      </View>
+    </>
+  );
+
+  const renderDetailAnswerItem = ({ item: answer, index }) => {
+    const qId = String(answer.questionId?._id || answer.questionId || '');
+    const questionText =
+      answer.questionId?.question || 'Question text unavailable';
+    const isUnattempted = answer.selectedOption == null;
+    const isReported = Boolean(qId && reportedIds.has(qId));
+
+    let borderColor = '#F59E0B';
+    if (!isUnattempted) {
+      borderColor = answer.isCorrect ? '#10B981' : '#EF4444';
+    }
+
+    return (
+      <View
+        style={[
+          styles.answerCard,
+          { borderLeftColor: borderColor, marginBottom: 12 },
+        ]}
+      >
+        <View style={styles.questionHeaderRow}>
+          <Text style={[styles.questionText, styles.questionTextFlex]}>
+            Q{index + 1}. {questionText}
+          </Text>
+
+          {Boolean(qId) && (
+            <AnimatedPressable
+              scaleTo={0.92}
+              disabled={isReported}
+              onPress={() => {
+                if (!isReported) {
+                  setReportModalQuestion({
+                    id: qId,
+                    question: questionText,
+                  });
+                }
+              }}
+              style={[
+                styles.reportButton,
+                isReported && styles.reportButtonReported,
+              ]}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            >
+              <MaterialIcons
+                name={isReported ? 'flag' : 'outlined-flag'}
+                size={14}
+                color={isReported ? '#d97706' : theme.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.reportButtonText,
+                  isReported && styles.reportButtonTextReported,
+                ]}
+              >
+                {isReported ? 'Reported' : 'Report'}
+              </Text>
+            </AnimatedPressable>
+          )}
+        </View>
+
+        <View style={styles.answerLine}>
+          <Text style={styles.answerLabel}>Your Answer: </Text>
+          <Text
+            style={[
+              styles.answerValue,
+              isUnattempted
+                ? styles.answerUnattempted
+                : answer.isCorrect
+                ? styles.answerCorrect
+                : styles.answerWrong,
+            ]}
+          >
+            {answer.selectedOption || 'Not Attempted'}
+          </Text>
+        </View>
+
+        {!answer.isCorrect && (
+          <View style={styles.answerLine}>
+            <Text style={styles.answerLabel}>Correct Answer: </Text>
+            <Text style={styles.correctAnswerValue}>
+              {answer.correctAnswer}
+            </Text>
+          </View>
+        )}
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <AnimatedScreen>
-        <ScrollView
+        <FlatList
+          data={detailAnswers}
+          keyExtractor={(answer, index) =>
+            String(answer?.questionId?._id || answer?.questionId || index)
+          }
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.detailContainer}
-        >
-          {/* BACK TO ALL TESTS BUTTON */}
-          <AnimatedPressable
-            scaleTo={0.96}
-            onPress={handleBackToList}
-            style={styles.backButton}
-          >
-            <MaterialIcons name="arrow-back" size={16} color={theme.text} />
-            <Text style={styles.backButtonText}>Back to All Tests</Text>
-          </AnimatedPressable>
-
-          {/* HEADER BANNER */}
-          <SlideInView from="top" distance={12} duration={300}>
-            <View style={styles.headerBanner}>
-              <View style={styles.detailBadge}>
-                <Text style={styles.detailBadgeText}>
-                  {activeTest.year ? `PYQ ${activeTest.year}` : 'Topic Practice'}
-                </Text>
-              </View>
-              <Text style={styles.detailTitle}>
-                {getSessionLabel(activeTest)}
-              </Text>
-              <Text style={styles.detailMeta}>
-                Date Taken:{' '}
-                <Text style={styles.boldText}>
-                  {formatDate(activeTest.createdAt)}
-                </Text>
-                {activeTest.timeTakenSeconds != null && (
-                  <Text>
-                    {' '}
-                    · Time Taken:{' '}
-                    <Text style={styles.boldText}>
-                      {Math.round(activeTest.timeTakenSeconds / 60)} min
-                    </Text>
-                  </Text>
-                )}
-              </Text>
-            </View>
-          </SlideInView>
-
-          {/* SCORE SUMMARY */}
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryCard}>
-              <Text style={styles.summaryLabel}>Total Score</Text>
-              <Text style={styles.totalScore}>
-                {activeTest.score}
-                <Text style={styles.totalQuestions}>
-                  {' '}
-                  / {activeTest.totalQuestions}
-                </Text>
-              </Text>
-              <View style={styles.percentageBadge}>
-                <Text style={styles.percentageBadgeText}>
-                  {activeTest.percentage}% Score
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.summaryCard}>
-              <Text style={styles.summaryLabel}>Accuracy Stats</Text>
-              <View style={styles.statRow}>
-                <Text style={styles.correctLabel}>Correct:</Text>
-                <Text style={styles.statValue}>{activeTest.correctCount} Qs</Text>
-              </View>
-              <View style={styles.statRow}>
-                <Text style={styles.incorrectLabel}>Incorrect:</Text>
-                <Text style={styles.statValue}>{activeTest.wrongCount} Qs</Text>
-              </View>
-              <View style={styles.statRow}>
-                <Text style={styles.unattemptedLabel}>Unattempted:</Text>
-                <Text style={styles.statValue}>
-                  {activeTest.unattemptedCount} Qs
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* PROGRESS BAR */}
-          <View style={styles.progressCard}>
-            <View style={styles.progressHeader}>
-              <Text style={styles.progressTitle}>Overall Percentage</Text>
-              <Text style={styles.progressPercentage}>
-                {activeTest.percentage}%
-              </Text>
-            </View>
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  activeTest.percentage >= 50
-                    ? styles.progressFillSuccess
-                    : styles.progressFillDanger,
-                  {
-                    width: `${Math.min(
-                      100,
-                      Math.max(0, Number(activeTest.percentage) || 0),
-                    )}%`,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-
-          {/* QUESTION-WISE REVIEW */}
-          <View style={styles.reviewCard}>
-            <Text style={styles.reviewTitle}>Question-wise Review</Text>
-
-            {detailLoading && (
-              <View style={styles.loadingDetails}>
-                <NEETLoader inline loadingText="Loading detailed answers..." />
-              </View>
-            )}
-
-            {!detailLoading && detailError && (
-              <View style={styles.loadingDetails}>
-                <Text style={styles.loadingText}>
-                  Could not load question-wise details right now.
-                </Text>
-              </View>
-            )}
-
-            {!detailLoading && !detailError && detailData?.answers && (
-              <View style={styles.answersContainer}>
-                {detailData.answers.map((answer, index) => {
-                  const qId = String(
-                    answer.questionId?._id || answer.questionId || '',
-                  );
-                  const questionText =
-                    answer.questionId?.question || 'Question text unavailable';
-                  const isUnattempted = answer.selectedOption == null;
-                  const isReported = Boolean(qId && reportedIds.has(qId));
-
-                  let borderColor = '#F59E0B';
-                  if (!isUnattempted) {
-                    borderColor = answer.isCorrect ? '#10B981' : '#EF4444';
-                  }
-
-                  return (
-                    <View
-                      key={qId || index}
-                      style={[
-                        styles.answerCard,
-                        { borderLeftColor: borderColor },
-                      ]}
-                    >
-                      <View style={styles.questionHeaderRow}>
-                        <Text
-                          style={[styles.questionText, styles.questionTextFlex]}
-                        >
-                          Q{index + 1}. {questionText}
-                        </Text>
-
-                        {Boolean(qId) && (
-                          <AnimatedPressable
-                            scaleTo={0.92}
-                            disabled={isReported}
-                            onPress={() => {
-                              if (!isReported) {
-                                setReportModalQuestion({
-                                  id: qId,
-                                  question: questionText,
-                                });
-                              }
-                            }}
-                            style={[
-                              styles.reportButton,
-                              isReported && styles.reportButtonReported,
-                            ]}
-                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                          >
-                            <MaterialIcons
-                              name={isReported ? 'flag' : 'outlined-flag'}
-                              size={14}
-                              color={
-                                isReported ? '#d97706' : theme.textSecondary
-                              }
-                            />
-                            <Text
-                              style={[
-                                styles.reportButtonText,
-                                isReported && styles.reportButtonTextReported,
-                              ]}
-                            >
-                              {isReported ? 'Reported' : 'Report'}
-                            </Text>
-                          </AnimatedPressable>
-                        )}
-                      </View>
-
-                      <View style={styles.answerLine}>
-                        <Text style={styles.answerLabel}>Your Answer: </Text>
-                        <Text
-                          style={[
-                            styles.answerValue,
-                            isUnattempted
-                              ? styles.answerUnattempted
-                              : answer.isCorrect
-                              ? styles.answerCorrect
-                              : styles.answerWrong,
-                          ]}
-                        >
-                          {answer.selectedOption || 'Not Attempted'}
-                        </Text>
-                      </View>
-
-                      {!answer.isCorrect && (
-                        <View style={styles.answerLine}>
-                          <Text style={styles.answerLabel}>
-                            Correct Answer:{' '}
-                          </Text>
-                          <Text style={styles.correctAnswerValue}>
-                            {answer.correctAnswer}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </ScrollView>
+          ListHeaderComponent={renderDetailHeader}
+          renderItem={renderDetailAnswerItem}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+        />
 
         <ReportQuestionSheet
           visible={Boolean(reportModalQuestion)}

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Modal,
   Platform,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { SkeletonLoader } from '../animations/SkeletonLoader';
 
 const AutoImage = ({ uri, style }) => {
   const [aspectRatio, setAspectRatio] = useState(null);
@@ -95,7 +95,7 @@ const AutoImage = ({ uri, style }) => {
 
           {loading && (
             <View style={styles.loadingOverlay}>
-              <ActivityIndicator size="small" color="#6366f1" />
+              <SkeletonLoader width="100%" height="100%" borderRadius={12} />
             </View>
           )}
 

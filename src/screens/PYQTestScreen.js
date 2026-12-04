@@ -3,6 +3,9 @@ import {
   ActivityIndicator,
   Animated,
   BackHandler,
+  FlatList,
+  InteractionManager,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,7 +21,7 @@ import { httpRequest } from '../redux/Action';
 import { useToast } from '../components/GlobalToast';
 import { decryptPYQPayload } from '../utils/DecryptPYQ';
 import { useTheme } from '../context/ThemeContext'; 
-import NEETLoader from '../components/NEETLoader';
+import { PyqTestSkeleton } from '../components/ScreenSkeletons';
 import AutoImage from '../components/AutoImage';
 import PYQLeaveModal from '../components/PYQLeaveModal';
 import ReportQuestionSheet from '../components/ReportQuestionSheet';
@@ -31,6 +34,24 @@ import {
   ANIMATION_CONFIG,
   useReducedMotion,
 } from '../animations';
+
+const CHUNK_SIZE = 25;
+
+const mapRawQuestion = (item, fallbackYear, fallbackTopic) => ({
+  id: item._id,
+  year: item.year || fallbackYear,
+  topic: item.topic || fallbackTopic,
+  question: item.question,
+  options: Array.isArray(item.options)
+    ? item.options.map((opt) =>
+        typeof opt === 'string' ? opt.replace(/[[\]"'\\]/g, '') : opt,
+      )
+    : [],
+  correctAnswer: item.correctAnswer,
+  explanation: item.explanation || 'No explanation provided.',
+  questionImage: item.questionImage || item.image || '',
+  explanationImage: item.explanationImage || item.explanationImg || '',
+});
 
 const PYQTestScreen = ({ route, navigation }) => {
   const { type = 'year', value = '' } = route?.params || {};
@@ -53,6 +74,10 @@ const PYQTestScreen = ({ route, navigation }) => {
   // --- Fetch / question states ---
   const [loading, setLoading] = useState(true);
   const [questions, setQuestions] = useState([]);
+  const [totalQuestionCount, setTotalQuestionCount] = useState(0);
+  const [loadedPageCount, setLoadedPageCount] = useState(0);
+  const [totalPagesCount, setTotalPagesCount] = useState(1);
+  const [isFetchingChunk, setIsFetchingChunk] = useState(false);
 
   // --- Quiz states ---
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -89,11 +114,22 @@ const PYQTestScreen = ({ route, navigation }) => {
 
   const testStartTimeRef = useRef(null);
   const paletteScrollRef = useRef(null);
-  const dotLayoutsRef = useRef({});
   const savedIdsFetchedRef = useRef(false);
   const testKey = `${type}:${value}`;
   const hasInitializedRef = useRef(null);
   const isExitingRef = useRef(false);
+
+  // --- Reels-style Chunked Streaming Refs ---
+  const testSessionRef = useRef(0);
+  const questionsRef = useRef([]);
+  questionsRef.current = questions;
+  const loadedPageRef = useRef(0);
+  const totalPagesRef = useRef(1);
+  const chunkFetchInFlightRef = useRef(false);
+  const seenIdsRef = useRef(new Set());
+  const pendingResumeRef = useRef(null); // null | { targetIndex }
+  const pendingAdvanceNextRef = useRef(false);
+  const prefetchTimerRef = useRef(null);
 
   // --- Saved question states ---
   const [savedIds, setSavedIds] = useState(new Set());
@@ -245,8 +281,9 @@ const PYQTestScreen = ({ route, navigation }) => {
           answers,
           currentIndex,
           startTime: testStartTimeRef.current,
-          totalQuestions: questions.length,
+          totalQuestions: Math.max(totalQuestionCount, questions.length),
         },
+        skipReduxStore: true,
         onSuccess: () => {
           setIsSavingLeave(false);
           setShowLeaveModal(false);
@@ -287,18 +324,151 @@ const PYQTestScreen = ({ route, navigation }) => {
     );
   };
 
-  const handleDotLayout = (index) => (e) => {
-    const { x } = e.nativeEvent.layout;
-    dotLayoutsRef.current[index] = x;
-  };
+  useEffect(() => {
+    if (paletteScrollRef.current && questions.length > 0 && currentIndex < questions.length) {
+      try {
+        paletteScrollRef.current.scrollToIndex({
+          index: currentIndex,
+          viewPosition: 0.35,
+          animated: true,
+        });
+      } catch (_) {}
+    }
+  }, [currentIndex, questions.length]);
 
   useEffect(() => {
-    const x = dotLayoutsRef.current[currentIndex];
-    if (typeof x === 'number' && paletteScrollRef.current) {
-      const scrollX = Math.max(x - 60, 0);
-      paletteScrollRef.current.scrollTo({ x: scrollX, animated: true });
-    }
-  }, [currentIndex]);
+    return () => {
+      testSessionRef.current += 1;
+      if (prefetchTimerRef.current) {
+        clearTimeout(prefetchTimerRef.current);
+      }
+    };
+  }, []);
+
+  const decodeChunkQuestions = useCallback(
+    async (res) => {
+      let rawData = [];
+      if (res?.data?.payload && res?.data?.iv && res?.data?.tag) {
+        rawData = await decryptPYQPayload(res.data);
+      } else if (Array.isArray(res?.data)) {
+        rawData = res.data;
+      }
+
+      const fresh = [];
+      for (let i = 0; i < rawData.length; i += 1) {
+        const item = rawData[i];
+        const qId = String(item?._id || '');
+        if (qId && seenIdsRef.current.has(qId)) continue;
+        if (qId) seenIdsRef.current.add(qId);
+        fresh.push(mapRawQuestion(item, year, topic));
+      }
+      return fresh;
+    },
+    [year, topic]
+  );
+
+  const loadChunkPage = useCallback(
+    (pageToLoad, sessionId) => {
+      if (
+        chunkFetchInFlightRef.current ||
+        sessionId !== testSessionRef.current ||
+        isExitingRef.current
+      ) {
+        return;
+      }
+
+      chunkFetchInFlightRef.current = true;
+      setIsFetchingChunk(true);
+
+      dispatch(
+        httpRequest({
+          key: API_END_POINTS.getUserAllPYQ.KEY,
+          params: { year, topic, page: pageToLoad, limit: CHUNK_SIZE },
+          skipReduxStore: true,
+          onSuccess: async (res) => {
+            if (sessionId !== testSessionRef.current || isExitingRef.current) {
+              chunkFetchInFlightRef.current = false;
+              return;
+            }
+
+            try {
+              const decoded = await decodeChunkQuestions(res);
+              if (sessionId !== testSessionRef.current) {
+                chunkFetchInFlightRef.current = false;
+                return;
+              }
+
+              const serverTotal = Number(res?.total) || 0;
+              const serverTotalPages = Number(res?.totalPages) || 1;
+              loadedPageRef.current = pageToLoad;
+              totalPagesRef.current = serverTotalPages;
+              setLoadedPageCount(pageToLoad);
+              setTotalPagesCount(serverTotalPages);
+
+              let mergedLen = questionsRef.current.length + decoded.length;
+              setQuestions((prev) => {
+                const next = decoded.length > 0 ? [...prev, ...decoded] : prev;
+                mergedLen = next.length;
+                return next;
+              });
+
+              if (serverTotal > 0) {
+                setTotalQuestionCount(serverTotal);
+              } else {
+                setTotalQuestionCount(mergedLen);
+              }
+
+              // Check if a saved resume index was waiting for this chunk
+              if (pendingResumeRef.current !== null) {
+                const targetIdx = pendingResumeRef.current;
+                if (targetIdx < mergedLen || pageToLoad >= serverTotalPages) {
+                  const clamped = Math.min(Math.max(0, targetIdx), Math.max(0, mergedLen - 1));
+                  pendingResumeRef.current = null;
+                  setCurrentIndex(clamped);
+                  setLoading(false);
+                }
+              }
+
+              // If user tapped Next on the frontier while this chunk was fetching
+              if (pendingAdvanceNextRef.current) {
+                pendingAdvanceNextRef.current = false;
+                setCurrentIndex((prevIdx) =>
+                  prevIdx + 1 < mergedLen ? prevIdx + 1 : prevIdx
+                );
+              }
+
+              chunkFetchInFlightRef.current = false;
+              setIsFetchingChunk(false);
+
+              // Background Reels-style silent prefetch for remaining chunks
+              if (pageToLoad < serverTotalPages) {
+                prefetchTimerRef.current = setTimeout(() => {
+                  InteractionManager.runAfterInteractions(() => {
+                    loadChunkPage(pageToLoad + 1, sessionId);
+                  });
+                }, 40);
+              }
+            } catch (err) {
+              chunkFetchInFlightRef.current = false;
+              setIsFetchingChunk(false);
+              pendingAdvanceNextRef.current = false;
+              console.log('❌ PYQ CHUNK DECRYPT ERROR:', err?.message || err);
+            }
+          },
+          onError: () => {
+            chunkFetchInFlightRef.current = false;
+            setIsFetchingChunk(false);
+            pendingAdvanceNextRef.current = false;
+            if (pendingResumeRef.current !== null) {
+              pendingResumeRef.current = null;
+              setLoading(false);
+            }
+          },
+        })
+      );
+    },
+    [dispatch, year, topic, decodeChunkQuestions]
+  );
 
   useEffect(() => {
     // Prevent duplicate initialization or re-runs when test is already loaded
@@ -306,8 +476,24 @@ const PYQTestScreen = ({ route, navigation }) => {
       return;
     }
     hasInitializedRef.current = testKey;
+    testSessionRef.current += 1;
+    const sessionId = testSessionRef.current;
+
+    if (prefetchTimerRef.current) {
+      clearTimeout(prefetchTimerRef.current);
+    }
+    chunkFetchInFlightRef.current = false;
+    loadedPageRef.current = 0;
+    totalPagesRef.current = 1;
+    seenIdsRef.current = new Set();
+    pendingResumeRef.current = null;
+    pendingAdvanceNextRef.current = false;
 
     setQuestions([]);
+    setTotalQuestionCount(0);
+    setLoadedPageCount(0);
+    setTotalPagesCount(1);
+    setIsFetchingChunk(false);
     setCurrentIndex(0);
     setAnswers({});
     setShowResult(false);
@@ -318,126 +504,128 @@ const PYQTestScreen = ({ route, navigation }) => {
     testStartTimeRef.current = Date.now();
     setLoading(true);
 
+    let firstChunkLoaded = false;
+    let progressResolved = false;
+    let savedProgress = null;
+    let chunk1Count = 0;
+    let chunk1TotalPages = 1;
+
+    const tryFinalizeInitialOpen = () => {
+      if (!firstChunkLoaded || !progressResolved || sessionId !== testSessionRef.current) {
+        return;
+      }
+
+      let resumeIdx = 0;
+      if (
+        savedProgress &&
+        savedProgress.answers &&
+        typeof savedProgress.answers === 'object' &&
+        Object.keys(savedProgress.answers).length > 0
+      ) {
+        setAnswers(savedProgress.answers);
+        if (savedProgress.startTime) {
+          testStartTimeRef.current = savedProgress.startTime;
+        }
+        resumeIdx = Number(savedProgress.currentIndex) || 0;
+        if (savedProgress.answers[resumeIdx] !== undefined) {
+          // Find first unanswered question cleanly
+          let firstUnsolved = 0;
+          while (savedProgress.answers[firstUnsolved] !== undefined) {
+            firstUnsolved += 1;
+          }
+          resumeIdx = firstUnsolved;
+        }
+      }
+
+      if (resumeIdx < chunk1Count || chunk1TotalPages <= 1) {
+        const clamped = Math.min(Math.max(0, resumeIdx), Math.max(0, chunk1Count - 1));
+        setCurrentIndex(clamped);
+        setLoading(false);
+      } else {
+        // Wait briefly for background prefetch to cross resumeIdx so Continue Test lands right on target Q
+        pendingResumeRef.current = resumeIdx;
+      }
+
+      if (chunk1TotalPages > 1) {
+        prefetchTimerRef.current = setTimeout(() => {
+          InteractionManager.runAfterInteractions(() => {
+            loadChunkPage(2, sessionId);
+          });
+        }, pendingResumeRef.current !== null ? 0 : 40);
+      }
+    };
+
+    // Fetch Chunk 1 (only 25 questions) AND Progress in parallel!
+    chunkFetchInFlightRef.current = true;
     dispatch(
       httpRequest({
         key: API_END_POINTS.getUserAllPYQ.KEY,
-        params: { year, topic },
+        params: { year, topic, page: 1, limit: CHUNK_SIZE },
+        skipReduxStore: true,
         onSuccess: async (res) => {
-          let rawData = [];
+          chunkFetchInFlightRef.current = false;
+          if (sessionId !== testSessionRef.current) return;
 
-          if (res?.data?.payload && res?.data?.iv && res?.data?.tag) {
-            try {
-              rawData = await decryptPYQPayload(res.data);
-            } catch (err) {
-              console.log('❌ PYQ DECRYPT ERROR (full):', err);
-              toastRef.current?.error('Unable to decrypt questions. Please try again.');
-              setLoading(false);
-              return;
-            }
-          } else if (Array.isArray(res?.data)) {
-            rawData = res.data;
+          try {
+            const firstChunk = await decodeChunkQuestions(res);
+            if (sessionId !== testSessionRef.current) return;
+
+            const serverTotal = Number(res?.total) || firstChunk.length;
+            chunk1TotalPages = Number(res?.totalPages) || 1;
+            chunk1Count = firstChunk.length;
+
+            loadedPageRef.current = 1;
+            totalPagesRef.current = chunk1TotalPages;
+            setLoadedPageCount(1);
+            setTotalPagesCount(chunk1TotalPages);
+            setTotalQuestionCount(serverTotal);
+            setQuestions(firstChunk);
+
+            firstChunkLoaded = true;
+            tryFinalizeInitialOpen();
+          } catch (err) {
+            console.log('❌ PYQ DECRYPT ERROR:', err);
+            toastRef.current?.error('Unable to decrypt questions. Please try again.');
+            setLoading(false);
           }
-
-          const filteredData = rawData.filter((item) => {
-            if (topic) {
-              return (
-                String(item.topic || '').trim().toLowerCase() ===
-                String(topic).trim().toLowerCase()
-              );
-            }
-            if (year) {
-              return String(item.year || '').trim() === String(year).trim();
-            }
-            return true;
-          });
-
-          const dynamicQuestions = filteredData.map((item) => ({
-            id: item._id,
-            year: item.year || year,
-            topic: item.topic || topic,
-            question: item.question,
-            options: Array.isArray(item.options)
-              ? item.options.map((opt) =>
-                  typeof opt === 'string'
-                    ? opt.replace(/[[\]"'\\]/g, '')
-                    : opt,
-                )
-              : [],
-            correctAnswer: item.correctAnswer,
-            explanation: item.explanation || 'No explanation provided.',
-            questionImage: item.questionImage || item.image || '',
-            explanationImage: item.explanationImage || item.explanationImg || '',
-          }));
-
-          setQuestions(dynamicQuestions);
-
-          // 🔄 Fetch Saved Draft Progress from DB (Web Parity) or Local Fallback
-          const applyProgress = (candidateProgress) => {
-            if (
-              candidateProgress &&
-              candidateProgress.answers &&
-              typeof candidateProgress.answers === 'object' &&
-              Object.keys(candidateProgress.answers).length > 0
-            ) {
-              setAnswers(candidateProgress.answers);
-
-              // Continue par pehle se solved questions skip karke pehle unsolved question se resume ho
-              let resumeIdx = Number(candidateProgress.currentIndex) || 0;
-              if (candidateProgress.answers[resumeIdx] !== undefined) {
-                const firstUnsolved = dynamicQuestions.findIndex(
-                  (_, idx) => candidateProgress.answers[idx] === undefined
-                );
-                if (firstUnsolved !== -1) {
-                  resumeIdx = firstUnsolved;
-                }
-              }
-
-              const targetIdx = Math.min(
-                Math.max(0, resumeIdx),
-                Math.max(0, dynamicQuestions.length - 1)
-              );
-              setCurrentIndex(targetIdx);
-
-              if (candidateProgress.startTime) {
-                testStartTimeRef.current = candidateProgress.startTime;
-              }
-            }
-          };
-
-          dispatch(
-            httpRequest({
-              key: API_END_POINTS.getPyqProgress.KEY,
-              params: { year, topic },
-              onSuccess: async (progRes) => {
-                const dbProgress = progRes?.data;
-                if (
-                  dbProgress &&
-                  dbProgress.answers &&
-                  typeof dbProgress.answers === 'object' &&
-                  Object.keys(dbProgress.answers).length > 0
-                ) {
-                  applyProgress(dbProgress);
-                } else {
-                  const localDraft = await getLocalDraft(type, value);
-                  applyProgress(localDraft);
-                }
-                setLoading(false);
-              },
-              onError: async () => {
-                const localDraft = await getLocalDraft(type, value);
-                applyProgress(localDraft);
-                setLoading(false);
-              },
-            })
-          );
         },
         onError: () => {
+          chunkFetchInFlightRef.current = false;
+          if (sessionId !== testSessionRef.current) return;
           toastRef.current?.error('Failed to load questions. Please try again later.');
           setLoading(false);
         },
-      }),
+      })
     );
-  }, [testKey, year, topic, dispatch]);
+
+    dispatch(
+      httpRequest({
+        key: API_END_POINTS.getPyqProgress.KEY,
+        params: { year, topic },
+        skipReduxStore: true,
+        onSuccess: async (progRes) => {
+          const dbProgress = progRes?.data;
+          if (
+            dbProgress &&
+            dbProgress.answers &&
+            typeof dbProgress.answers === 'object' &&
+            Object.keys(dbProgress.answers).length > 0
+          ) {
+            savedProgress = dbProgress;
+          } else {
+            savedProgress = await getLocalDraft(type, value);
+          }
+          progressResolved = true;
+          tryFinalizeInitialOpen();
+        },
+        onError: async () => {
+          savedProgress = await getLocalDraft(type, value);
+          progressResolved = true;
+          tryFinalizeInitialOpen();
+        },
+      })
+    );
+  }, [testKey, year, topic, type, value, dispatch, decodeChunkQuestions, loadChunkPage]);
 
   const currentQuestion = questions[currentIndex];
   const userSelection = answers[currentIndex];
@@ -457,58 +645,59 @@ const PYQTestScreen = ({ route, navigation }) => {
   );
   const reportContext =
     route?.params?.context === 'test' || type === 'test' ? 'test' : 'pyq';
+  const effectiveTotalQuestions = Math.max(totalQuestionCount, questions.length);
+  const hasMoreChunks = loadedPageCount < totalPagesCount;
+
+  const syncProgressToServer = useCallback(
+    (nextIdx, nextAnswers) => {
+      saveLocalDraft(type, value, nextAnswers, nextIdx);
+      if (Object.keys(nextAnswers).length === 0) return;
+      dispatch(
+        httpRequest({
+          key: API_END_POINTS.savePyqProgress.KEY,
+          data: {
+            year,
+            topic,
+            answers: nextAnswers,
+            currentIndex: nextIdx,
+            startTime: testStartTimeRef.current,
+            totalQuestions: Math.max(totalQuestionCount, questionsRef.current.length),
+          },
+          skipReduxStore: true,
+          onError: (err) => {
+            console.log('Failed to auto-save PYQ progress:', err);
+          },
+        })
+      );
+    },
+    [dispatch, type, value, year, topic, totalQuestionCount]
+  );
 
   const handleSelection = (selectedOpt) => {
     if (answers[currentIndex] != null) return;
     const nextAnswers = { ...answers, [currentIndex]: selectedOpt };
     setAnswers(nextAnswers);
 
-    // Save to local cache & offline draft
     const qId = currentQuestion?.id || currentQuestion?._id;
     if (qId) {
       markSolved(type, value, qId);
     }
-    saveLocalDraft(type, value, nextAnswers, currentIndex);
-
-    // Auto-save to Backend MongoDB (Web Parity)
-    dispatch(
-      httpRequest({
-        key: API_END_POINTS.savePyqProgress.KEY,
-        data: {
-          year,
-          topic,
-          answers: nextAnswers,
-          currentIndex,
-          startTime: testStartTimeRef.current,
-          totalQuestions: questions.length,
-        },
-        onError: (err) => {
-          console.log('Failed to auto-save PYQ progress:', err);
-        },
-      })
-    );
+    syncProgressToServer(currentIndex, nextAnswers);
   };
 
   const handleNext = () => {
     if (currentIndex < questions.length - 1) {
       const nextIdx = currentIndex + 1;
       setCurrentIndex(nextIdx);
-      saveLocalDraft(type, value, answers, nextIdx);
-      if (Object.keys(answers).length > 0) {
-        dispatch(
-          httpRequest({
-            key: API_END_POINTS.savePyqProgress.KEY,
-            data: {
-              year,
-              topic,
-              answers,
-              currentIndex: nextIdx,
-              startTime: testStartTimeRef.current,
-              totalQuestions: questions.length,
-            },
-          })
-        );
+      syncProgressToServer(nextIdx, answers);
+
+      // Look-ahead Reels buffer: trigger next chunk when approaching end of loaded buffer
+      if (nextIdx >= questions.length - 6 && loadedPageRef.current < totalPagesRef.current) {
+        loadChunkPage(loadedPageRef.current + 1, testSessionRef.current);
       }
+    } else if (loadedPageRef.current < totalPagesRef.current) {
+      pendingAdvanceNextRef.current = true;
+      loadChunkPage(loadedPageRef.current + 1, testSessionRef.current);
     }
   };
 
@@ -516,43 +705,16 @@ const PYQTestScreen = ({ route, navigation }) => {
     if (currentIndex > 0) {
       const prevIdx = currentIndex - 1;
       setCurrentIndex(prevIdx);
-      saveLocalDraft(type, value, answers, prevIdx);
-      if (Object.keys(answers).length > 0) {
-        dispatch(
-          httpRequest({
-            key: API_END_POINTS.savePyqProgress.KEY,
-            data: {
-              year,
-              topic,
-              answers,
-              currentIndex: prevIdx,
-              startTime: testStartTimeRef.current,
-              totalQuestions: questions.length,
-            },
-          })
-        );
-      }
+      syncProgressToServer(prevIdx, answers);
     }
   };
 
   const goToQuestion = (index) => {
     if (index === currentIndex || index < 0 || index >= questions.length) return;
     setCurrentIndex(index);
-    saveLocalDraft(type, value, answers, index);
-    if (Object.keys(answers).length > 0) {
-      dispatch(
-        httpRequest({
-          key: API_END_POINTS.savePyqProgress.KEY,
-          data: {
-            year,
-            topic,
-            answers,
-            currentIndex: index,
-            startTime: testStartTimeRef.current,
-            totalQuestions: questions.length,
-          },
-        })
-      );
+    syncProgressToServer(index, answers);
+    if (index >= questions.length - 6 && loadedPageRef.current < totalPagesRef.current) {
+      loadChunkPage(loadedPageRef.current + 1, testSessionRef.current);
     }
   };
 
@@ -567,13 +729,14 @@ const PYQTestScreen = ({ route, navigation }) => {
       }
     });
 
+    const totalCount = effectiveTotalQuestions;
     return {
       right,
       wrong,
-      total: questions.length,
+      total: totalCount,
       attempted: Object.keys(answers).length,
       neetScore: right * 2,
-      maxScore: questions.length * 2,
+      maxScore: totalCount * 2,
     };
   };
 
@@ -607,7 +770,7 @@ const PYQTestScreen = ({ route, navigation }) => {
           setIsSubmitting(false);
           resetLocalProgress(type, value);
         },
-        onError: (err) => {
+        onError: () => {
           setSubmitError(true);
           setIsSubmitting(false);
         },
@@ -618,16 +781,16 @@ const PYQTestScreen = ({ route, navigation }) => {
   };
 
   const progress =
-    questions.length > 0 ? ((currentIndex + 1) / questions.length) * 100 : 0;
+    effectiveTotalQuestions > 0
+      ? ((currentIndex + 1) / effectiveTotalQuestions) * 100
+      : 0;
 
   const displayTitle = isTopicMode ? value : `NEET ${year}`;
 
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.centerFill}>
-          <NEETLoader loadingText={`Filtering ${displayTitle} Questions...`} />
-        </View>
+        <PyqTestSkeleton />
       </SafeAreaView>
     );
   }
@@ -795,7 +958,7 @@ const PYQTestScreen = ({ route, navigation }) => {
 
           <View style={styles.counterBadge}>
             <Text style={styles.counterText}>
-              {currentIndex + 1}/{questions.length}
+              {currentIndex + 1}/{effectiveTotalQuestions}
             </Text>
           </View>
         </View>
@@ -806,7 +969,10 @@ const PYQTestScreen = ({ route, navigation }) => {
         >
           <View style={styles.paletteCard}>
             <View style={styles.paletteHeader}>
-              <Text style={styles.paletteTitle}>🎯 Question Palette</Text>
+              <Text style={styles.paletteTitle}>
+                🎯 Question Palette
+                {isFetchingChunk ? ' (Syncing...)' : ''}
+              </Text>
               <View style={styles.legend}>
                 <View style={styles.legendItem}>
                   <View style={[styles.legendDot, styles.activeDot]} />
@@ -823,13 +989,29 @@ const PYQTestScreen = ({ route, navigation }) => {
               </View>
             </View>
 
-            <ScrollView
+            <FlatList
               ref={paletteScrollRef}
               horizontal
+              data={questions}
+              keyExtractor={(question, index) => String(question?.id ?? index)}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.paletteScroll}
-            >
-              {questions.map((question, index) => {
+              initialNumToRender={16}
+              maxToRenderPerBatch={16}
+              windowSize={5}
+              removeClippedSubviews={Platform.OS === 'android'}
+              getItemLayout={(_, index) => ({
+                length: 48,
+                offset: 48 * index,
+                index,
+              })}
+              onScrollToIndexFailed={({ index }) => {
+                paletteScrollRef.current?.scrollToOffset({
+                  offset: Math.max(0, index * 48 - 100),
+                  animated: true,
+                });
+              }}
+              renderItem={({ item: question, index }) => {
                 let dotStyle = [styles.paletteDot];
                 let numberStyle = [styles.paletteNumber];
                 const isActiveOrAnswered =
@@ -853,17 +1035,15 @@ const PYQTestScreen = ({ route, navigation }) => {
 
                 return (
                   <AnimatedPressable
-                    key={question.id ?? index}
                     scaleTo={0.93}
                     style={dotStyle}
                     onPress={() => goToQuestion(index)}
-                    onLayout={handleDotLayout(index)}
                   >
                     <Text style={numberStyle}>{index + 1}</Text>
                   </AnimatedPressable>
                 );
-              })}
-            </ScrollView>
+              }}
+            />
           </View>
 
           <Animated.View
@@ -1040,7 +1220,7 @@ const PYQTestScreen = ({ route, navigation }) => {
             <Text style={styles.footerButtonText}>← Prev</Text>
           </AnimatedPressable>
 
-          {currentIndex === questions.length - 1 ? (
+          {!hasMoreChunks && currentIndex === questions.length - 1 ? (
             <AnimatedPressable
               scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
               style={[styles.submitButton, isSubmitting && styles.disabledButton]}
@@ -1054,10 +1234,18 @@ const PYQTestScreen = ({ route, navigation }) => {
           ) : (
             <AnimatedPressable
               scaleTo={ANIMATION_CONFIG.scale.buttonPressed}
-              style={styles.footerButton}
+              style={[
+                styles.footerButton,
+                isFetchingChunk && currentIndex >= questions.length - 1 && styles.disabledButton,
+              ]}
               onPress={handleNext}
+              disabled={isFetchingChunk && currentIndex >= questions.length - 1}
             >
-              <Text style={styles.footerButtonText}>Next →</Text>
+              <Text style={styles.footerButtonText}>
+                {isFetchingChunk && currentIndex >= questions.length - 1
+                  ? 'Loading Next...'
+                  : 'Next →'}
+              </Text>
             </AnimatedPressable>
           )}
         </View>
@@ -1066,7 +1254,7 @@ const PYQTestScreen = ({ route, navigation }) => {
         <PYQLeaveModal
           visible={showLeaveModal}
           attemptedCount={Object.keys(answers).length}
-          totalQuestions={questions.length}
+          totalQuestions={effectiveTotalQuestions}
           currentIndex={currentIndex}
           onResume={handleResume}
           onSaveAndLeave={handleSaveAndLeave}

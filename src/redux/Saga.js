@@ -75,11 +75,6 @@ const fetchApiData = async payload => {
             params: payload?.params,
           });
 
-        console.log(
-          'GET API Response:',
-          response,
-        );
-
         break;
       }
 
@@ -90,11 +85,6 @@ const fetchApiData = async payload => {
             data: payload?.data,
             params: payload?.params || '',
           });
-
-        console.log(
-          'POST API Response:',
-          response,
-        );
 
         break;
 

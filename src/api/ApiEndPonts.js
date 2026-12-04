@@ -234,6 +234,11 @@ export const API_END_POINTS = {
   },
 
   // ================= PREVIOUS YEAR QUESTIONS =================
+  getPyqSummary: {
+    END_POINT: 'user/pyq/summary',
+    TYPE: 'GET',
+    KEY: 'getPyqSummary',
+  },
   getUserAllPYQ: {
     END_POINT: 'user/pyq',
     TYPE: 'GET',

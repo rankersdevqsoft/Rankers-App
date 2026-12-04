@@ -22,7 +22,10 @@ import { useTheme } from '../context/ThemeContext';
 import { ADD_OPTIMISTIC_MESSAGE, CHAT_SEND_MESSAGE } from '../redux/ActionType';
 import { joinTicketRoom, leaveTicketRoom, getSocket } from '../socket/socketManager';
 import { useNavigation } from '@react-navigation/native';
-import NEETLoader from '../components/NEETLoader';
+import {
+  SupportMessagesSkeleton,
+  SupportTicketsSkeleton,
+} from '../components/ScreenSkeletons';
 import {
   AnimatedScreen,
   SlideInView,
@@ -473,11 +476,10 @@ const SupportChatScreen = () => {
         style={{
           flex: 1,
           backgroundColor: colors.pageBg,
-          justifyContent: 'center',
-          alignItems: 'center',
         }}
+        edges={['top', 'bottom', 'left', 'right']}
       >
-        <NEETLoader loadingText="Loading support tickets..." />
+        <SupportTicketsSkeleton />
       </SafeAreaView>
     );
   }
@@ -750,6 +752,10 @@ const SupportChatScreen = () => {
                       String(item?._id || item?.id || `ticket_${index}`)
                     }
                     contentContainerStyle={{ paddingBottom: 20 }}
+                    initialNumToRender={10}
+                    maxToRenderPerBatch={10}
+                    windowSize={7}
+                    removeClippedSubviews={Platform.OS === 'android'}
                     ListEmptyComponent={
                       <Text
                         style={{
@@ -964,15 +970,7 @@ const SupportChatScreen = () => {
                     }
                   >
                     {messagesLoading && messages.length === 0 && (
-                      <Text
-                        style={{
-                          textAlign: 'center',
-                          color: colors.textSecondary,
-                          fontSize: 13,
-                        }}
-                      >
-                        Loading messages...
-                      </Text>
+                      <SupportMessagesSkeleton />
                     )}
                     {messages.map((msg, idx) => {
                       const isUser =
